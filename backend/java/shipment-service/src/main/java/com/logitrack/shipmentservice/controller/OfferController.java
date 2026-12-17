@@ -41,8 +41,9 @@ public class OfferController {
     }
 
     @GetMapping("/{offerId}")
-    public ResponseEntity<OfferDto> findById(@PathVariable String offerId) {
-        OfferDto dto = offerService.findById(UUID.fromString(offerId));
+    public ResponseEntity<OfferDto> findById(@PathVariable String requestId, @PathVariable String offerId) {
+        // Vérifie que l'offre appartient bien à la demande du chemin (sinon 404).
+        OfferDto dto = offerService.findOwnedByRequest(UUID.fromString(requestId), UUID.fromString(offerId));
         return ResponseEntity.ok(dto);
     }
 }

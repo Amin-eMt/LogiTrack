@@ -6,6 +6,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.beans.factory.annotation.Autowired;
 import com.logitrack.shipmentservice.dto.*;
+import com.logitrack.shipmentservice.exception.ResourceConflictException;
 import com.logitrack.shipmentservice.repository.ShipmentRepository;
 import com.logitrack.shipmentservice.service.*;
 import java.math.BigDecimal;
@@ -59,8 +60,42 @@ class ShipmentServiceApplicationTests {
         acceptance.setVehiclePlate("AA-123");
         assignments.acceptOffer(acceptance);
 
+        // L'offre est déjà acceptée : le second appel doit être un conflit métier.
         assertThatThrownBy(() -> assignments.acceptOffer(acceptance))
-                .isInstanceOf(IllegalStateException.class);
+                .isInstanceOf(ResourceConflictException.class);
         assertThat(shipments.count()).isEqualTo(1);
+    }
+
+    @Test
+    void offerDetailVerifiesOwnershipByRequest() {
+        CreateShipmentRequestDto request = new CreateShipmentRequestDto();
+        request.setClientUserId("client-2");
+        request.setOrigin("Marrakech");
+        request.setDestination("Agadir");
+        request.setGoodsDescription("Fruits");
+        request.setWeightKg(500);
+        var createdRequest = requests.create(request);
+
+        CreateOfferDto offer = new CreateOfferDto();
+        offer.setRequestId(createdRequest.getId().toString());
+        offer.setCarrierUserId("carrier-2");
+        offer.setPrice(new BigDecimal("300.00"));
+        offer.setEstimatedDeliveryDays(2);
+        var createdOffer = offers.create(offer);
+
+        // L'offre est accessible via la demande à laquelle elle appartient.
+        var owned = offers.findOwnedByRequest(createdRequest.getId(), createdOffer.getId());
+        assertThat(owned.getId()).isEqualTo(createdOffer.getId());
+
+        // Mais pas via une autre demande.
+        CreateShipmentRequestDto otherRequest = new CreateShipmentRequestDto();
+        otherRequest.setClientUserId("client-3");
+        otherRequest.setOrigin("Casablanca");
+        otherRequest.setDestination("Rabat");
+        otherRequest.setGoodsDescription("Colis");
+        otherRequest.setWeightKg(5);
+        var foreignRequest = requests.create(otherRequest);
+        assertThatThrownBy(() -> offers.findOwnedByRequest(foreignRequest.getId(), createdOffer.getId()))
+                .isInstanceOf(com.logitrack.shipmentservice.exception.ResourceNotFoundException.class);
     }
 }

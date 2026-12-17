@@ -4,6 +4,7 @@ import com.logitrack.shipmentservice.domain.ShipmentRequest;
 import com.logitrack.shipmentservice.domain.ShipmentRequest.Status;
 import com.logitrack.shipmentservice.dto.CreateShipmentRequestDto;
 import com.logitrack.shipmentservice.dto.ShipmentRequestDto;
+import com.logitrack.shipmentservice.exception.ResourceNotFoundException;
 import com.logitrack.shipmentservice.repository.ShipmentRequestRepository;
 
 import java.time.LocalDateTime;
@@ -40,7 +41,7 @@ public class ShipmentRequestService {
     @Transactional(readOnly = true)
     public ShipmentRequestDto findById(UUID id) {
         ShipmentRequest request = requestRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Shipment request not found: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("Shipment request not found: " + id));
         return toDto(request);
     }
 

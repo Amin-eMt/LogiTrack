@@ -6,6 +6,8 @@ import com.logitrack.shipmentservice.domain.Shipment;
 import com.logitrack.shipmentservice.domain.ShipmentRequest;
 import com.logitrack.shipmentservice.dto.AcceptOfferDto;
 import com.logitrack.shipmentservice.dto.ShipmentDto;
+import com.logitrack.shipmentservice.exception.ResourceConflictException;
+import com.logitrack.shipmentservice.exception.ResourceNotFoundException;
 import com.logitrack.shipmentservice.repository.OfferRepository;
 import com.logitrack.shipmentservice.repository.ShipmentRequestRepository;
 import com.logitrack.shipmentservice.repository.ShipmentRepository;
@@ -36,27 +38,36 @@ public class ShipmentAssignmentService {
         UUID offerId = UUID.fromString(dto.getOfferId());
 
         Offer offer = offerRepository.findById(offerId)
-                .orElseThrow(() -> new IllegalArgumentException("Offer not found: " + offerId));
+                .orElseThrow(() -> new ResourceNotFoundException("Offer not found: " + offerId));
 
         if (offer.getStatus() != Status.PENDING) {
-            throw new IllegalStateException("Offer is no longer pending: " + offerId);
+            throw new ResourceConflictException("Offer is no longer pending: " + offerId);
         }
 
         ShipmentRequest request = requestRepository.findByIdForUpdate(offer.getRequest().getId())
-                .orElseThrow(() -> new IllegalArgumentException("Shipment request not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Shipment request not found"));
         if (request.getStatus() != ShipmentRequest.Status.OPEN) {
-            throw new IllegalStateException("Request is no longer open: " + request.getId());
+            throw new ResourceConflictException("Request is no longer open: " + request.getId());
+        }
+
+        // Garde d'application contre la double expédition ; la contrainte d'unicité
+        // en base (uq_shipment_request) est le garant final contre la concurrence.
+        if (shipmentRepository.findByRequestId(request.getId()) != null) {
+            throw new ResourceConflictException(
+                    "A shipment already exists for request " + request.getId());
         }
 
         // Accept the offer and mark the request as accepted
         offer.setStatus(Status.ACCEPTED);
+        offer.setUpdatedAt(LocalDateTime.now());
         offerRepository.save(offer);
 
         request.setStatus(ShipmentRequest.Status.ACCEPTED);
+        request.setUpdatedAt(LocalDateTime.now());
         requestRepository.save(request);
 
-        // Create the shipment
-        Shipment shipment = new Shipment(request, dto.getDriverUserId(), dto.getVehiclePlate());
+        // Create the shipment, referencing the accepted offer.
+        Shipment shipment = new Shipment(request, offerId, dto.getDriverUserId(), dto.getVehiclePlate());
         shipment.setStatus(Shipment.Status.ASSIGNED);
         shipment = shipmentRepository.save(shipment);
 
@@ -67,7 +78,7 @@ public class ShipmentAssignmentService {
     public ShipmentDto findByRequestId(UUID requestId) {
         Shipment shipment = shipmentRepository.findByRequestId(requestId);
         if (shipment == null) {
-            throw new IllegalArgumentException("Shipment not found for request: " + requestId);
+            throw new ResourceNotFoundException("Shipment not found for request: " + requestId);
         }
         return toDto(shipment);
     }
@@ -75,7 +86,7 @@ public class ShipmentAssignmentService {
     @Transactional(readOnly = true)
     public ShipmentDto findById(UUID id) {
         Shipment shipment = shipmentRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Shipment not found: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("Shipment not found: " + id));
         return toDto(shipment);
     }
 
@@ -83,6 +94,7 @@ public class ShipmentAssignmentService {
         ShipmentDto dto = new ShipmentDto();
         dto.setId(shipment.getId());
         dto.setRequestId(shipment.getRequest().getId());
+        dto.setAcceptedOfferId(shipment.getAcceptedOfferId());
         dto.setDriverUserId(shipment.getDriverUserId());
         dto.setVehiclePlate(shipment.getVehiclePlate());
         dto.setStatus(shipment.getStatus().name());
