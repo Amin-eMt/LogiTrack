@@ -1,0 +1,102 @@
+package com.logitrack.identityfleet.service;
+
+import com.logitrack.identityfleet.domain.Chauffeur;
+import com.logitrack.identityfleet.domain.Reservation;
+import com.logitrack.identityfleet.domain.Vehicule;
+import com.logitrack.identityfleet.dto.ReservationRequest;
+import com.logitrack.identityfleet.exception.ResourceConflictException;
+import com.logitrack.identityfleet.exception.ResourceNotFoundException;
+import com.logitrack.identityfleet.repository.ChauffeurRepository;
+import com.logitrack.identityfleet.repository.ReservationRepository;
+import com.logitrack.identityfleet.repository.VehiculeRepository;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * Gestion des réservations de ressources flotte.
+ *
+ * Une réservation bloque un chauffeur ET un véhicule pour une expédition donnée.
+ * La disponibilité est contrôlée à l'insertion ; l'index unique d'appoint dans la
+ * base (V2) est la garantie finale contre une double réservation concurrente.
+ */
+@Service
+public class ReservationService {
+
+    private final ReservationRepository reservationRepository;
+    private final ChauffeurRepository chauffeurRepository;
+    private final VehiculeRepository vehiculeRepository;
+
+    public ReservationService(ReservationRepository reservationRepository,
+                              ChauffeurRepository chauffeurRepository,
+                              VehiculeRepository vehiculeRepository) {
+        this.reservationRepository = reservationRepository;
+        this.chauffeurRepository = chauffeurRepository;
+        this.vehiculeRepository = vehiculeRepository;
+    }
+
+    @Transactional
+    public Reservation reserve(ReservationRequest request) {
+        if (reservationRepository.existsByShipmentIdAndStatut(request.getShipmentId(), Reservation.Statut.ACTIVE)) {
+            throw new ResourceConflictException("Une réservation active existe déjà pour l'expédition " + request.getShipmentId());
+        }
+
+        Chauffeur chauffeur = chauffeurRepository.findById(request.getChauffeurId())
+                .orElseThrow(() -> new ResourceNotFoundException("Chauffeur introuvable: " + request.getChauffeurId()));
+        Vehicule vehicule = vehiculeRepository.findById(request.getVehiculeId())
+                .orElseThrow(() -> new ResourceNotFoundException("Véhicule introuvable: " + request.getVehiculeId()));
+
+        // Contrôle d'optimisme : la ressource doit être disponible et non réservée.
+        if (!Boolean.TRUE.equals(chauffeur.getDisponible())) {
+            throw new ResourceConflictException("Le chauffeur " + chauffeur.getId() + " n'est pas disponible");
+        }
+        if (!Boolean.TRUE.equals(vehicule.getDisponible())) {
+            throw new ResourceConflictException("Le véhicule " + vehicule.getId() + " n'est pas disponible");
+        }
+        if (reservationRepository.existsByChauffeurIdAndStatut(request.getChauffeurId(), Reservation.Statut.ACTIVE)) {
+            throw new ResourceConflictException("Le chauffeur " + request.getChauffeurId() + " est déjà réservé");
+        }
+        if (reservationRepository.existsByVehiculeIdAndStatut(request.getVehiculeId(), Reservation.Statut.ACTIVE)) {
+            throw new ResourceConflictException("Le véhicule " + request.getVehiculeId() + " est déjà réservé");
+        }
+
+        Reservation reservation = new Reservation(request.getShipmentId(), request.getChauffeurId(), request.getVehiculeId());
+        try {
+            reservation = reservationRepository.save(reservation);
+        } catch (DataIntegrityViolationException ex) {
+            // Garant de dernier recours (concurrence) : l'index unique rejette la double réservation.
+            throw new ResourceConflictException("Conflit de réservation : ressource déjà réservée", ex);
+        }
+
+        // On ne modifie volontairement pas le flag disponible du chauffeur/véhicule :
+        // c'est l'existence d'une réservation ACTIVE qui est la source de vérité.
+        return reservation;
+    }
+
+    @Transactional
+    public void release(UUID shipmentId) {
+        Reservation reservation = reservationRepository
+                .findFirstByShipmentId(shipmentId)
+                .filter(r -> r.getStatut() == Reservation.Statut.ACTIVE)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Aucune réservation active pour l'expédition " + shipmentId));
+        reservation.release();
+        reservationRepository.save(reservation);
+    }
+
+    @Transactional(readOnly = true)
+    public List<Reservation> findByShipmentId(UUID shipmentId) {
+        return reservationRepository.findByShipmentId(shipmentId);
+    }
+
+    @Transactional(readOnly = true)
+    public Reservation getActiveByShipmentId(UUID shipmentId) {
+        return reservationRepository.findFirstByShipmentId(shipmentId)
+                .filter(r -> r.getStatut() == Reservation.Statut.ACTIVE)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Aucune réservation active pour l'expédition " + shipmentId));
+    }
+}

@@ -1,0 +1,124 @@
+package com.logitrack.identityfleet;
+
+import com.logitrack.identityfleet.domain.Chauffeur;
+import com.logitrack.identityfleet.domain.Reservation;
+import com.logitrack.identityfleet.domain.Transporteur;
+import com.logitrack.identityfleet.domain.Utilisateur;
+import com.logitrack.identityfleet.domain.Vehicule;
+import com.logitrack.identityfleet.dto.ReservationRequest;
+import com.logitrack.identityfleet.exception.ResourceConflictException;
+import com.logitrack.identityfleet.repository.ChauffeurRepository;
+import com.logitrack.identityfleet.repository.ReservationRepository;
+import com.logitrack.identityfleet.repository.TransporteurRepository;
+import com.logitrack.identityfleet.repository.UtilisateurRepository;
+import com.logitrack.identityfleet.repository.VehiculeRepository;
+import com.logitrack.identityfleet.service.ReservationService;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/**
+ * Test de la réservation de flotte : une ressource (chauffeur ou véhicule)
+ * ne peut pas être réservée deux fois de façon active.
+ */
+@SpringBootTest
+class ReservationServiceTest {
+
+    @DynamicPropertySource
+    static void overrideDatasourceProperties(DynamicPropertyRegistry registry) {
+        // H2 en mode PostgreSQL + Flyway : le schéma identity_fleet et les tables
+        // (dont reservation + index unique V2) sont créés par les migrations.
+        // INIT crée le schéma avant toute connexion (H2 n'a pas de CREATE SCHEMA IF NOT EXISTS
+        // dans une connection-init-sql, mais le supporte dans la clause INIT de l'URL).
+        // DATABASE_TO_LOWER=TRUE : identifiants en minuscules, cohérent avec le mode
+        // PostgreSQL (sinon H2 crée IDENTITY_FLEET et identity_fleet en double).
+        registry.add("spring.datasource.url",
+                () -> "jdbc:h2:mem:logitrack-reservation;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE;MODE=PostgreSQL;INIT=CREATE SCHEMA IF NOT EXISTS identity_fleet");
+        registry.add("spring.datasource.username", () -> "sa");
+        registry.add("spring.datasource.password", () -> "");
+        registry.add("spring.datasource.driver-class-name", () -> "org.h2.Driver");
+        registry.add("spring.flyway.enabled", () -> "true");
+        registry.add("spring.jpa.hibernate.ddl-auto", () -> "none");
+        // Le code applique le schéma identity_fleet ; on cible ce schéma sur la
+        // connexion applicative, sinon H2 cherche dans public par défaut.
+        registry.add("spring.datasource.hikari.connection-init-sql", () -> "SET SCHEMA identity_fleet");
+    }
+
+    @Autowired UtilisateurRepository utilisateurRepository;
+    @Autowired TransporteurRepository transporteurRepository;
+    @Autowired ChauffeurRepository chauffeurRepository;
+    @Autowired VehiculeRepository vehiculeRepository;
+    @Autowired ReservationRepository reservationRepository;
+    @Autowired ReservationService reservationService;
+
+    // Le transporteur persisté : ses ressources (chauffeur/véhicule) référencent sa vraie clé.
+    private String transporteurId;
+
+    private Chauffeur newChauffeur(String immo, String permis) {
+        Utilisateur u = utilisateurRepository.save(
+                new Utilisateur("kc-" + immo, "driver" + immo + "@test.fr", "Ch", "A", Utilisateur.Role.CHAUFFEUR));
+        Chauffeur c = new Chauffeur(u.getId().toString(), transporteurId, permis);
+        return chauffeurRepository.save(c);
+    }
+
+    private Vehicule newVehicule(String immo) {
+        return vehiculeRepository.save(new Vehicule(transporteurId, immo, "Renault", "T", 25000));
+    }
+
+    @Test
+    void reservePreventsDoubleAssignment() {
+        // Chaîne de référence : un transporteur (référencé par ses ressources).
+        Utilisateur tu = utilisateurRepository.save(
+                new Utilisateur("kc-carrier", "carrier@test.fr", "Car", "R", Utilisateur.Role.TRANSPORTEUR));
+        transporteurId = transporteurRepository
+                .save(new Transporteur(tu.getId().toString(), "Transco", "5000000000"))
+                .getId().toString();
+
+        Chauffeur c1 = newChauffeur("abc", "CE");
+        Vehicule v1 = newVehicule("ABC-1");
+        Chauffeur c2 = newChauffeur("def", "CE");
+        Vehicule v2 = newVehicule("DEF-2");
+
+        UUID shipment1 = UUID.randomUUID();
+        UUID shipment2 = UUID.randomUUID();
+        UUID shipment3 = UUID.randomUUID();
+
+        // Réservation initiale réussie.
+        Reservation r = reservationService.reserve(new ReservationRequest(shipment1, c1.getId(), v1.getId()));
+        assertThat(r.getStatut()).isEqualTo(Reservation.Statut.ACTIVE);
+
+        // Le chauffeur c1 est déjà réservé -> conflit.
+        assertThatThrownBy(() ->
+                reservationService.reserve(new ReservationRequest(shipment2, c1.getId(), v2.getId())))
+                .isInstanceOf(ResourceConflictException.class);
+
+        // Le véhicule v1 est déjà réservé -> conflit.
+        assertThatThrownBy(() ->
+                reservationService.reserve(new ReservationRequest(shipment2, c2.getId(), v1.getId())))
+                .isInstanceOf(ResourceConflictException.class);
+
+        // La même expédition ne peut pas être réservée deux fois.
+        assertThatThrownBy(() ->
+                reservationService.reserve(new ReservationRequest(shipment1, c2.getId(), v2.getId())))
+                .isInstanceOf(ResourceConflictException.class);
+
+        // Après libération, c1 et v1 sont de nouveau réservables.
+        reservationService.release(shipment1);
+        Reservation r2 = reservationService.reserve(new ReservationRequest(shipment3, c1.getId(), v1.getId()));
+        assertThat(r2.getStatut()).isEqualTo(Reservation.Statut.ACTIVE);
+
+        // La réservation initiale est passée à l'état RELEASED dans la base
+        // (on re-charge l'entité depuis la base : l'objet r du test est détaché après sa transaction).
+        Reservation persisted = reservationRepository.findById(r.getId()).orElseThrow();
+        assertThat(persisted.getStatut()).isEqualTo(Reservation.Statut.RELEASED);
+        assertThat(persisted.getActiveChauffeurUuid()).isNull();
+        assertThat(persisted.getActiveVehiculeUuid()).isNull();
+    }
+}
