@@ -1,0 +1,6 @@
+@TrackingDeliveryService_HostAddress = http://localhost:5095
+
+GET {{TrackingDeliveryService_HostAddress}}/health
+Accept: application/json
+
+###

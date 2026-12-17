@@ -1,0 +1,12 @@
+<main>
+  <h1>LogiTrack</h1>
+  @if (auth.error()) { <p role="alert">{{ auth.error() }}</p> }
+  @if (auth.authenticated()) {
+    <p>Connexion réussie.</p>
+    <button type="button" (click)="checkApi()">Vérifier la passerelle</button>
+    <button type="button" (click)="auth.logout()">Se déconnecter</button>
+    <p>{{ apiStatus() }}</p>
+  } @else {
+    <button type="button" (click)="auth.login()">Se connecter</button>
+  }
+</main>
