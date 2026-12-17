@@ -96,6 +96,8 @@ Les adresses locales sont `http://localhost:5000/health`, `http://localhost:5000
 
 Les routes et destinations sont définies dans `backend/dotnet/gateway/appsettings.json`. Les adresses `localhost` conviennent au lancement local. En conteneurs, configurer les destinations avec les noms des services Docker. Les routes API configurées exigent un jeton valide.
 
+Lorsque les services Java sont démarrés sur leurs ports locaux `8081` (Identity & Fleet) et `8082` (Shipment), la passerelle expose aussi `/health/identity-fleet`, `/health/shipment` et les routes `/api/shipments/...`. La passerelle exige un jeton pour les routes métier. Les services Java doivent également valider ce jeton avant une intégration protégée de bout en bout.
+
 Une fois les deux services et la passerelle démarrés, vérifier le routage et le refus des requêtes sans jeton avec :
 
 ```powershell
