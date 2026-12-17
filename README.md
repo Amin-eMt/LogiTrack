@@ -110,4 +110,6 @@ L’instance locale et sa base persistante se lancent avec Docker Compose. Voir 
 
 Les profils HTTP de développement utilisent le realm `logitrack` et l’audience `logitrack-dotnet-api`. Les routes `/auth/check`, `/auth/tracking` et `/auth/notifications` de la passerelle demandent un jeton valide. Les routes `/auth/tracking/driver` et `/auth/notifications/driver` exigent aussi le rôle `driver`. Pour un autre environnement, renseigner `Keycloak__Authority` et `Keycloak__Audience` et utiliser une autorité HTTPS.
 
+Les applications .NET refusent de démarrer si l’audience est vide ou si l’autorité n’est pas une URL HTTP(S) valide. HTTP est accepté uniquement pour une adresse locale en mode `Development`.
+
 Angular et Flutter Android disposent d’un écran de connexion. Voir le [guide de démarrage des applications](docs/architecture/keycloak-frontend-login.md).
