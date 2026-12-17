@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import jakarta.validation.Valid;
 
 @RestController
 @RequestMapping("/api/shipments/requests/{requestId}/offers")
@@ -27,7 +28,7 @@ public class OfferController {
 
     @PostMapping
     public ResponseEntity<OfferDto> create(@PathVariable String requestId,
-            @RequestBody CreateOfferDto dto) {
+            @Valid @RequestBody CreateOfferDto dto) {
         dto.setRequestId(requestId);
         OfferDto created = offerService.create(dto);
         return ResponseEntity.ok(created);

@@ -10,9 +10,11 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.GetMapping;
+import jakarta.validation.Valid;
 
 @RestController
-@RequestMapping("/api/shipments/offers/{offerId}/accept")
+@RequestMapping("/api/shipments")
 public class ShipmentAssignmentController {
 
     private final ShipmentAssignmentService assignmentService;
@@ -21,15 +23,15 @@ public class ShipmentAssignmentController {
         this.assignmentService = assignmentService;
     }
 
-    @PostMapping
+    @PostMapping("/offers/{offerId}/accept")
     public ResponseEntity<ShipmentDto> accept(@PathVariable String offerId,
-            @RequestBody AcceptOfferDto dto) {
+            @Valid @RequestBody AcceptOfferDto dto) {
         dto.setOfferId(offerId);
         ShipmentDto shipment = assignmentService.acceptOffer(dto);
         return ResponseEntity.ok(shipment);
     }
 
-    @RequestMapping("/api/shipments/{requestId}/assignment")
+    @GetMapping("/{requestId}/assignment")
     public ResponseEntity<ShipmentDto> findByRequest(@PathVariable String requestId) {
         ShipmentDto shipment = assignmentService.findByRequestId(java.util.UUID.fromString(requestId));
         return ResponseEntity.ok(shipment);

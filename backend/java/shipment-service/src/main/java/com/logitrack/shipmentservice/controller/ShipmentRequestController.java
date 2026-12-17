@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import jakarta.validation.Valid;
 
 @RestController
 @RequestMapping("/api/shipments/requests")
@@ -25,7 +26,7 @@ public class ShipmentRequestController {
     }
 
     @PostMapping
-    public ResponseEntity<ShipmentRequestDto> create(@RequestBody CreateShipmentRequestDto dto) {
+    public ResponseEntity<ShipmentRequestDto> create(@Valid @RequestBody CreateShipmentRequestDto dto) {
         ShipmentRequestDto created = requestService.create(dto);
         return ResponseEntity.ok(created);
     }

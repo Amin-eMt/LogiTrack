@@ -42,7 +42,8 @@ public class ShipmentAssignmentService {
             throw new IllegalStateException("Offer is no longer pending: " + offerId);
         }
 
-        ShipmentRequest request = offer.getRequest();
+        ShipmentRequest request = requestRepository.findByIdForUpdate(offer.getRequest().getId())
+                .orElseThrow(() -> new IllegalArgumentException("Shipment request not found"));
         if (request.getStatus() != ShipmentRequest.Status.OPEN) {
             throw new IllegalStateException("Request is no longer open: " + request.getId());
         }

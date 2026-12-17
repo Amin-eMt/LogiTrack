@@ -37,14 +37,14 @@ spring:
 
   security:
     oauth2:
-      enabled: ${KEYCLOAK_ENABLED:false}
       resourceserver:
         jwt:
-          # Valeurs par défaut factices : le service démarre sans Keycloak.
-          # Quand Keycloak est présent, définir KEYCLOAK_ISSUER_URI et
-          # KEYCLOAK_JWK_SET_URI comme variables d'environnement.
           issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8080/fake/issuer}
           jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:8080/fake/certs}
+
+security:
+  oauth2:
+    enabled: ${KEYCLOAK_ENABLED:false}
 
 server:
   port: ${SERVER_PORT:8081}
