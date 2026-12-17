@@ -1,0 +1,42 @@
+name: Build
+
+on:
+  push:
+    branches: [develop]
+  pull_request:
+    branches: [develop]
+
+permissions:
+  contents: read
+
+jobs:
+  dotnet:
+    name: .NET build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "10.0.x"
+      - name: Restore
+        run: dotnet restore backend/dotnet/LogiTrack.DotNet.slnx
+      - name: Build
+        run: dotnet build backend/dotnet/LogiTrack.DotNet.slnx --configuration Release --no-restore
+
+  angular:
+    name: Angular build
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: frontend/web-angular
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22.20.0"
+          cache: npm
+          cache-dependency-path: frontend/web-angular/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Build
+        run: npm run build
