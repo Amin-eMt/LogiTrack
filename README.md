@@ -104,6 +104,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/smoke-dotnet.ps1
 
 Le script attend `200` pour les trois routes de santé et `401` pour deux routes protégées sans jeton. Une erreur de connexion signifie qu'un des processus locaux n'est pas démarré.
 
+## Vérifications GitHub
+
+Les pull requests vers `develop` déclenchent une compilation .NET 10 et Angular avec Node.js 22.20.0. Le workflow est dans `.github/workflows/build.yml` et ne nécessite aucun secret ni service externe.
+
 ## Keycloak
 
 L’instance locale et sa base persistante se lancent avec Docker Compose. Voir [la configuration Keycloak](infrastructure/keycloak/README.md) pour préparer les mots de passe locaux et démarrer les services.
