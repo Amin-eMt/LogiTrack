@@ -56,3 +56,17 @@ Chaque service valide le jeton Keycloak et l’accès à l’expédition. Le rô
 5. Définir la fréquence GPS, la conservation des positions et les participants qui peuvent voir le suivi.
 
 Après validation, consigner les contrats REST dans `contracts/openapi` et les messages dans `contracts/events`, puis commencer par une seule opération de mission.
+
+### Réponses à recueillir pour la revue
+
+Cette grille sert à prendre une décision commune. Les pistes indiquées ne sont pas des contrats approuvés.
+
+| Sujet | Piste à discuter | Réponse attendue d’Amine et Marouane |
+| --- | --- | --- |
+| Cycle de vie | Shipment garde les états de l’expédition ; Tracking garde seulement l’état technique de la mission. Préciser le traitement d’une affectation modifiée ou annulée. | États autorisés, transitions et événements correspondants. |
+| Identifiants et erreurs | Utiliser des UUID dans les échanges et un format d’erreur commun inspiré de `ProblemDetails`. | Convention d’ID, structure d’erreur, pagination et version des messages. |
+| Vérification de l’affectation | Recevoir `ShipmentAssigned` puis vérifier l’identité du chauffeur au démarrage ; prévoir un moyen de corriger une affectation devenue obsolète. | Source de vérité, mécanisme de synchronisation et comportement en cas de panne. |
+| Livraison par QR | Évaluer qui présente et qui scanne le code, ainsi que l’identification du destinataire ; garder le jeton à usage unique et à durée limitée. | Parcours de confirmation et niveau de preuve requis pour le PFA. |
+| GPS et confidentialité | Envoyer les positions uniquement pendant la mission active et réserver la lecture aux participants liés à l’expédition. | Intervalle d’envoi, durée de conservation, acteurs autorisés et précision conservée. |
+
+Une fois les cinq réponses validées par les deux développeurs, mettre à jour ce document avec la décision et sa date avant de créer les contrats dans `contracts/`.
