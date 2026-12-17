@@ -35,6 +35,17 @@ public static class KeycloakAuthentication
                 options.TokenValidationParameters.RoleClaimType = ClaimTypes.Role;
                 options.Events = new JwtBearerEvents
                 {
+                    OnMessageReceived = context =>
+                    {
+                        // Browser WebSockets cannot set bearer headers; accept query tokens only for this hub.
+                        if (!context.Request.Headers.ContainsKey("Authorization") &&
+                            context.Request.Path.StartsWithSegments("/hubs/tracking") &&
+                            context.Request.Query.TryGetValue("access_token", out var accessToken))
+                        {
+                            context.Token = accessToken.ToString();
+                        }
+                        return Task.CompletedTask;
+                    },
                     OnTokenValidated = context =>
                     {
                         var realmAccess = context.Principal?.FindFirst("realm_access")?.Value;
