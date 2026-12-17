@@ -8,19 +8,28 @@ public static class KeycloakAuthentication
 {
     public static void AddKeycloakAuthentication(this WebApplicationBuilder builder)
     {
-        var authority = builder.Configuration["Keycloak:Authority"]
-            ?? throw new InvalidOperationException("Keycloak:Authority must be configured.");
-        var audience = builder.Configuration["Keycloak:Audience"]
-            ?? throw new InvalidOperationException("Keycloak:Audience must be configured.");
-        var authorityUri = new Uri(authority, UriKind.Absolute);
-        var localDevelopment = builder.Environment.IsDevelopment() && authorityUri.IsLoopback;
+        var authority = builder.Configuration["Keycloak:Authority"];
+        if (string.IsNullOrWhiteSpace(authority))
+            throw new InvalidOperationException("Keycloak:Authority must be configured.");
+
+        if (!Uri.TryCreate(authority, UriKind.Absolute, out var authorityUri) ||
+            (authorityUri.Scheme != Uri.UriSchemeHttp && authorityUri.Scheme != Uri.UriSchemeHttps))
+            throw new InvalidOperationException("Keycloak:Authority must be an absolute HTTP or HTTPS URL.");
+
+        if (authorityUri.Scheme == Uri.UriSchemeHttp &&
+            !(builder.Environment.IsDevelopment() && authorityUri.IsLoopback))
+            throw new InvalidOperationException("Keycloak:Authority must use HTTPS outside local development.");
+
+        var audience = builder.Configuration["Keycloak:Audience"];
+        if (string.IsNullOrWhiteSpace(audience))
+            throw new InvalidOperationException("Keycloak:Audience must be configured.");
 
         builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             .AddJwtBearer(options =>
             {
                 options.Authority = authority;
                 options.Audience = audience;
-                options.RequireHttpsMetadata = !localDevelopment;
+                options.RequireHttpsMetadata = authorityUri.Scheme == Uri.UriSchemeHttps;
                 options.MapInboundClaims = false;
                 options.IncludeErrorDetails = false;
                 options.TokenValidationParameters.RoleClaimType = ClaimTypes.Role;
