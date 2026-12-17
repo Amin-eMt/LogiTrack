@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/gateway/">
+    <Project Path="gateway/Gateway.csproj" />
+  </Folder>
+  <Folder Name="/notification-service/">
+    <Project Path="notification-service/NotificationService.csproj" />
+  </Folder>
+  <Folder Name="/tracking-delivery-service/">
+    <Project Path="tracking-delivery-service/TrackingDeliveryService.csproj" />
+  </Folder>
+</Solution>
