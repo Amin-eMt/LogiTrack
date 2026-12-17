@@ -96,6 +96,14 @@ Les adresses locales sont `http://localhost:5000/health`, `http://localhost:5000
 
 Les routes et destinations sont définies dans `backend/dotnet/gateway/appsettings.json`. Les adresses `localhost` conviennent au lancement local. En conteneurs, configurer les destinations avec les noms des services Docker. Les routes API configurées exigent un jeton valide.
 
+Une fois les deux services et la passerelle démarrés, vérifier le routage et le refus des requêtes sans jeton avec :
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/smoke-dotnet.ps1
+```
+
+Le script attend `200` pour les trois routes de santé et `401` pour deux routes protégées sans jeton. Une erreur de connexion signifie qu'un des processus locaux n'est pas démarré.
+
 ## Keycloak
 
 L’instance locale et sa base persistante se lancent avec Docker Compose. Voir [la configuration Keycloak](infrastructure/keycloak/README.md) pour préparer les mots de passe locaux et démarrer les services.
