@@ -96,6 +96,8 @@ Les adresses locales sont `http://localhost:5000/health`, `http://localhost:5000
 
 Les routes et destinations sont définies dans `backend/dotnet/gateway/appsettings.json`. Les adresses `localhost` conviennent au lancement local. En conteneurs, configurer les destinations avec les noms des services Docker. Les routes API configurées exigent un jeton valide.
 
+Le transport SignalR de suivi est accessible via `/hubs/tracking` sur la passerelle. Il exige un jeton Keycloak, aussi validé par Tracking. Pour les WebSockets du navigateur, le jeton peut être fourni dans `access_token` uniquement sur cette route. Aucun message GPS ni groupe d'expédition n'est encore exposé ; leur contrat et leurs droits d'accès restent à valider.
+
 Une fois les deux services et la passerelle démarrés, vérifier le routage et le refus des requêtes sans jeton avec :
 
 ```powershell
