@@ -2,6 +2,8 @@
 .env
 .env.*
 !.env.example
+backend/java/identity-fleet-service/startup.log
+backend/java/identity-fleet-service/startup.err
 *.local.json
 *.user
 *.secrets

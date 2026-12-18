@@ -1,0 +1,130 @@
+package com.logitrack.shipmentservice;
+
+import com.logitrack.shipmentservice.domain.EventOutbox;
+import com.logitrack.shipmentservice.dto.AcceptOfferDto;
+import com.logitrack.shipmentservice.dto.CreateOfferDto;
+import com.logitrack.shipmentservice.dto.CreateShipmentRequestDto;
+import com.logitrack.shipmentservice.repository.EventOutboxRepository;
+import com.logitrack.shipmentservice.repository.ShipmentRepository;
+import com.logitrack.shipmentservice.service.OfferService;
+import com.logitrack.shipmentservice.service.ShipmentAssignmentService;
+import com.logitrack.shipmentservice.service.ShipmentRequestService;
+import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Test d'intégration vérifiant que les 3 événements sont bien écrits dans l'outbox
+ * après create request / create offer / accept offer.
+ */
+@SpringBootTest
+class EventOutboxIntegrationTest {
+
+    @MockBean
+    private com.logitrack.shipmentservice.client.FleetReservationClient fleet;
+
+    @Autowired ShipmentRequestService requests;
+    @Autowired OfferService offers;
+    @Autowired ShipmentAssignmentService assignments;
+    @Autowired EventOutboxRepository outboxRepository;
+    @Autowired ShipmentRepository shipments;
+
+    @DynamicPropertySource
+    static void overrideDatasourceProperties(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url",
+                () -> "jdbc:h2:mem:logitrack-outbox;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE;MODE=PostgreSQL;INIT=CREATE SCHEMA IF NOT EXISTS shipment");
+        registry.add("spring.datasource.username", () -> "sa");
+        registry.add("spring.datasource.password", () -> "");
+        registry.add("spring.datasource.driver-class-name", () -> "org.h2.Driver");
+        registry.add("spring.flyway.enabled", () -> "true");
+        registry.add("spring.jpa.hibernate.ddl-auto", () -> "none");
+        registry.add("spring.datasource.hikari.connection-init-sql", () -> "SET SCHEMA shipment");
+        registry.add("logitrack.fleet.reservation.enabled", () -> "false");
+    }
+
+    private AcceptOfferDto offerForRequest(String client, String driver, String plate) {
+        CreateShipmentRequestDto req = new CreateShipmentRequestDto();
+        req.setClientUserId(client);
+        req.setOrigin("Rabat");
+        req.setDestination("Casablanca");
+        req.setGoodsDescription("Colis");
+        req.setWeightKg(10);
+        var createdRequest = requests.create(req);
+
+        CreateOfferDto offer = new CreateOfferDto();
+        offer.setRequestId(createdRequest.getId().toString());
+        offer.setCarrierUserId("carrier-" + client);
+        offer.setPrice(new java.math.BigDecimal("100.00"));
+        offer.setEstimatedDeliveryDays(1);
+        var createdOffer = offers.create(offer);
+
+        AcceptOfferDto acceptance = new AcceptOfferDto();
+        acceptance.setOfferId(createdOffer.getId().toString());
+        acceptance.setDriverUserId(driver);
+        acceptance.setVehiclePlate(plate);
+        return acceptance;
+    }
+
+    @Test
+    void createRequestThenAcceptOfferWritesThreeEventsToOutbox() {
+        // Arrange: mock Fleet to return a reservationId
+        Mockito.when(fleet.reserve(Mockito.any(), Mockito.anyString(), Mockito.anyString()))
+                .thenReturn(UUID.randomUUID());
+
+        // 1. Create shipment request
+        CreateShipmentRequestDto request = new CreateShipmentRequestDto();
+        request.setClientUserId("client-outbox");
+        request.setOrigin("Tanger");
+        request.setDestination("Fès");
+        request.setGoodsDescription("Électronique");
+        request.setWeightKg(50);
+        var createdRequest = requests.create(request);
+
+        // 2. Create offer
+        var offerDto = new com.logitrack.shipmentservice.dto.CreateOfferDto();
+        offerDto.setRequestId(createdRequest.getId().toString());
+        offerDto.setCarrierUserId("carrier-outbox");
+        offerDto.setPrice(new java.math.BigDecimal("200.00"));
+        offerDto.setEstimatedDeliveryDays(2);
+        var createdOffer = offers.create(offerDto);
+
+        // 3. Accept offer (triggers OfferAccepted + ShipmentAssigned events + fleet reservation)
+        var acceptance = new com.logitrack.shipmentservice.dto.AcceptOfferDto();
+        acceptance.setOfferId(createdOffer.getId().toString());
+        acceptance.setDriverUserId("driver-outbox");
+        acceptance.setVehiclePlate("XX-999-YY");
+        assignments.acceptOffer(acceptance);
+
+        // Verify 3 events in outbox: ShipmentRequestCreated, OfferAccepted, ShipmentAssigned
+        List<EventOutbox> events = outboxRepository.findByPublishedFalseOrderByCreatedAtAsc();
+        assertThat(events).hasSize(3);
+
+        // Check event types in order
+        assertThat(events.get(0).getEventType()).isEqualTo("ShipmentRequestCreated");
+        assertThat(events.get(0).getCorrelationId()).isEqualTo(createdRequest.getId());
+
+        assertThat(events.get(1).getEventType()).isEqualTo("OfferAccepted");
+        assertThat(events.get(1).getCorrelationId()).isEqualTo(createdRequest.getId());
+
+        assertThat(events.get(2).getEventType()).isEqualTo("ShipmentAssigned");
+        assertThat(events.get(2).getCorrelationId()).isNotNull(); // shipmentId
+
+        // All events should have proper payload structure
+        for (EventOutbox e : events) {
+            assertThat(e.getPayload()).isNotBlank();
+            assertThat(e.getEventId()).isNotNull();
+            assertThat(e.getSchemaVersion()).isEqualTo(1);
+            assertThat(e.isPublished()).isFalse();
+        }
+    }
+}
