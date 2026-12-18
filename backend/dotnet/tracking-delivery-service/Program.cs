@@ -3,8 +3,11 @@ using LogiTrack.Authentication;
 var builder = WebApplication.CreateBuilder(args);
 builder.AddKeycloakAuthentication();
 builder.Services.AddControllers();
+builder.Services.AddProblemDetails();
 
 var app = builder.Build();
+app.UseExceptionHandler();
+app.UseStatusCodePages();
 app.UseAuthentication();
 app.UseAuthorization();
 
