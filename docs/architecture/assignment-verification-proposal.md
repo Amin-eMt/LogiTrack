@@ -6,6 +6,12 @@ Ce document prépare l'intégration entre Shipment (Java) et Tracking (ASP.NET C
 
 Dans la branche Java `feature/java-identity-fleet` examinée au commit `f581c45`, `Shipment` utilise un UUID, conserve `driverUserId` et les états `ASSIGNED`, `IN_TRANSIT`, `DELIVERED`, `CANCELLED`. Le contrôleur expose une recherche d'affectation **par identifiant de demande** (`GET /api/shipments/{requestId}/assignment`), mais aucune recherche par identifiant d'expédition. Tracking reçoit normalement un `shipmentId` ; il ne peut donc pas vérifier directement son chauffeur avec la route actuelle. La PR Java #5 est encore en brouillon.
 
+La branche a ensuite été réécrite au commit `afa729c` ; les trois points ci-dessous restent présents dans cette version :
+
+- `ShipmentAssignmentService.findById(UUID)` existe, mais aucun contrôleur ne l'expose par `shipmentId`. L'option REST pourrait réutiliser cette méthode après accord sur la route et l'autorisation.
+- `KEYCLOAK_ENABLED` vaut `false` par défaut dans Shipment. Même lorsque l'authentification est activée, la configuration actuelle demande seulement un utilisateur authentifié pour les routes métier ; l'accès à **cette expédition** doit encore être vérifié.
+- `AcceptOfferDto` transmet `driverUserId` et `vehiclePlate` fournis par l'appelant. Le parcours d'acceptation observé ne vérifie pas encore que ces ressources sont autorisées et réservées dans Fleet. Tracking ne doit pas traiter cette valeur comme une preuve suffisante sans accord sur cette vérification.
+
 ## Parcours minimal proposé
 
 1. Shipment affecte un chauffeur et crée l'expédition.
