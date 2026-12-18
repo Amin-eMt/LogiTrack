@@ -122,4 +122,6 @@ Les applications .NET refusent de démarrer si l’audience est vide ou si l’a
 
 Pour le test local, définir `Shipment__ClientId` et `Shipment__ClientSecret` dans l'environnement du service Tracking. `Shipment__BaseUrl` vaut `http://localhost:8082` en développement. Le client Keycloak doit produire un jeton de service avec l'audience `logitrack-shipment-api` et le rôle de realm `tracking-service` convenus avec Marouane. Ne pas mettre le secret dans Git. La session active est pour l'instant conservée en mémoire : elle ne survit pas au redémarrage et doit être persistée, puis invalidée lors d'une annulation ou réaffectation, avant d'accepter des positions GPS réelles.
 
+Le [test local Tracking → Shipment](docs/architecture/tracking-shipment-smoke.md) vérifie avec un vrai Keycloak les refus `401` et `403`, puis l'appel interne jusqu'au `404` d'une expédition absente. Il crée et supprime un chauffeur de test temporaire.
+
 Angular et Flutter Android disposent d’un écran de connexion. Voir le [guide de démarrage des applications](docs/architecture/keycloak-frontend-login.md).
