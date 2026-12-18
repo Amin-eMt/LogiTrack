@@ -69,3 +69,13 @@ Un test TCP seul ne valide pas TLS, le certificat, ni l'authentification Postgre
 Le projet est actif. Les schémas `identity_fleet`, `shipment`, `tracking` et `notification` existent, avec PostGIS 3.3.7 dans `extensions`. Aucun modèle de données métier n'a encore été créé. Les schémas ne doivent pas être ajoutés aux schémas exposés par la Data API ; les accès applicatifs passent par les services backend.
 
 Les rôles `logitrack_identity_fleet_runtime`, `logitrack_shipment_runtime`, `logitrack_tracking_runtime` et `logitrack_notification_runtime` sont sans connexion. Chaque rôle est limité à son schéma, avec des droits par défaut de lecture, insertion et mise à jour sur les futures tables, et d'usage/lecture sur les séquences. Les droits de suppression et de création d'objets ne sont pas accordés.
+
+## Comptes Java pour la démo
+
+Les comptes PostgreSQL `identity_fleet_user` et `shipment_user` disposent chacun de `LOGIN`, d'un mot de passe distinct et de `USAGE, CREATE` sur leur propre schéma uniquement. Ils héritent du rôle `logitrack_*_runtime` correspondant et peuvent utiliser le schéma `extensions`. Ils n'ont pas le privilège `CREATE` sur la base, ni `USAGE` sur le schéma de l'autre service. Les extensions PostGIS et `uuid-ossp` existent déjà dans `extensions` ; il n'est pas nécessaire de les réinstaller.
+
+Sur le PC d'Amine, les deux mots de passe générés se trouvent dans `infrastructure/database/java-service-credentials.local.json`, ignoré par Git. Ne pas les copier dans une PR, un ticket ou un message. Pour Marouane, transmettre les accès par un canal privé adapté ou créer des comptes distincts après décision commune ; le fichier MD ne contient aucun secret.
+
+Les migrations Flyway `V1` des services Java supposent maintenant que les schémas ont été provisionnés avant leur démarrage. Cela permet aux applications de créer leurs tables sans droit global de création de schéma. Configurer `DATASOURCE_URL`, `DATASOURCE_USERNAME` et `DATASOURCE_PASSWORD` pour chaque service avec sa propre identité, activer le profil `supabase`, puis vérifier les lignes Flyway dans les journaux et la présence de `flyway_schema_history` dans chaque schéma. Ne pas utiliser `postgres` comme compte applicatif.
+
+La connexion JDBC avec chacun des deux nouveaux comptes a réussi depuis le PC d'Amine via le pooler de session, avec `sslmode=verify-full` et le certificat CA. Le nom d'utilisateur dans ce mode est `<role>.qhmatxjcgnnprblkdlfb`. L'exécution des migrations Flyway contre Supabase reste à valider. Le mode TLS `verify-full` et le certificat CA local restent requis.
