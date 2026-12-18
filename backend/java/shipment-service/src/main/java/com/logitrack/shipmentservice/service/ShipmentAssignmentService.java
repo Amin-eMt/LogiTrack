@@ -1,5 +1,6 @@
 package com.logitrack.shipmentservice.service;
 
+import com.logitrack.shipmentservice.client.FleetReservationClient;
 import com.logitrack.shipmentservice.domain.Offer;
 import com.logitrack.shipmentservice.domain.Offer.Status;
 import com.logitrack.shipmentservice.domain.Shipment;
@@ -24,13 +25,16 @@ public class ShipmentAssignmentService {
     private final OfferRepository offerRepository;
     private final ShipmentRequestRepository requestRepository;
     private final ShipmentRepository shipmentRepository;
+    private final FleetReservationClient fleetReservationClient;
 
     public ShipmentAssignmentService(OfferRepository offerRepository,
             ShipmentRequestRepository requestRepository,
-            ShipmentRepository shipmentRepository) {
+            ShipmentRepository shipmentRepository,
+            FleetReservationClient fleetReservationClient) {
         this.offerRepository = offerRepository;
         this.requestRepository = requestRepository;
         this.shipmentRepository = shipmentRepository;
+        this.fleetReservationClient = fleetReservationClient;
     }
 
     @Transactional
@@ -70,6 +74,12 @@ public class ShipmentAssignmentService {
         Shipment shipment = new Shipment(request, offerId, dto.getDriverUserId(), dto.getVehiclePlate());
         shipment.setStatus(Shipment.Status.ASSIGNED);
         shipment = shipmentRepository.save(shipment);
+
+        // Réserver la ressource flotte (chauffeur + véhicule) auprès de Identity & Fleet.
+        // Si la réservation échoue (conflit, ressource introuvable, service injoignable),
+        // l'exception FleetReservationException propage le rollback de toute la
+        // transaction : offre, demande et expédition reviennent à leur état antérieur.
+        fleetReservationClient.reserve(shipment.getId(), dto.getDriverUserId(), dto.getVehiclePlate());
 
         return toDto(shipment);
     }

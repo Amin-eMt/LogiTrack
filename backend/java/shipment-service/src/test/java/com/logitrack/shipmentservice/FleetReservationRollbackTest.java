@@ -1,0 +1,109 @@
+package com.logitrack.shipmentservice;
+
+import com.logitrack.shipmentservice.client.FleetReservationClient;
+import com.logitrack.shipmentservice.client.FleetReservationException;
+import com.logitrack.shipmentservice.dto.AcceptOfferDto;
+import com.logitrack.shipmentservice.dto.CreateOfferDto;
+import com.logitrack.shipmentservice.dto.CreateShipmentRequestDto;
+import com.logitrack.shipmentservice.repository.ShipmentRepository;
+import com.logitrack.shipmentservice.service.OfferService;
+import com.logitrack.shipmentservice.service.ShipmentAssignmentService;
+import com.logitrack.shipmentservice.service.ShipmentRequestService;
+import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+
+import java.math.BigDecimal;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/**
+ * Vérifie le comportement de l'acceptation d'offre vis-à-vis de la réservation flotte :
+ *  - la réservation est demandée (chauffeur + véhicule) après création de l'expédition ;
+ *  - si elle échoue, toute la transaction (offre, demande, expédition) est annulée.
+ *
+ * Le client de réservation est mocké : aucune dépendance réelle vers Identity & Fleet.
+ */
+@SpringBootTest
+class FleetReservationRollbackTest {
+
+    @MockBean
+    private FleetReservationClient fleet;
+
+    @Autowired ShipmentRequestService requests;
+    @Autowired OfferService offers;
+    @Autowired ShipmentAssignmentService assignments;
+    @Autowired ShipmentRepository shipments;
+
+    @DynamicPropertySource
+    static void overrideDatasourceProperties(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", () -> "jdbc:h2:mem:logitrack-shipping;DB_CLOSE_DELAY=-1;INIT=CREATE SCHEMA IF NOT EXISTS shipment");
+        registry.add("spring.datasource.username", () -> "sa");
+        registry.add("spring.datasource.password", () -> "");
+        registry.add("spring.datasource.driver-class-name", () -> "org.h2.Driver");
+        registry.add("spring.flyway.enabled", () -> "false");
+        registry.add("spring.jpa.hibernate.ddl-auto", () -> "create-drop");
+        // Le client est mocké via @MockitoBean ; on ne doit pas activer l'implémentation HTTP.
+        registry.add("logitrack.fleet.reservation.enabled", () -> "false");
+    }
+
+    private AcceptOfferDto offerForRequest(String client, String driver, String plate) {
+        CreateShipmentRequestDto req = new CreateShipmentRequestDto();
+        req.setClientUserId(client);
+        req.setOrigin("Rabat");
+        req.setDestination("Casablanca");
+        req.setGoodsDescription("Colis");
+        req.setWeightKg(10);
+        var createdRequest = requests.create(req);
+
+        CreateOfferDto offer = new CreateOfferDto();
+        offer.setRequestId(createdRequest.getId().toString());
+        offer.setCarrierUserId("carrier-" + client);
+        offer.setPrice(new BigDecimal("100.00"));
+        offer.setEstimatedDeliveryDays(1);
+        var createdOffer = offers.create(offer);
+
+        AcceptOfferDto acceptance = new AcceptOfferDto();
+        acceptance.setOfferId(createdOffer.getId().toString());
+        acceptance.setDriverUserId(driver);
+        acceptance.setVehiclePlate(plate);
+        return acceptance;
+    }
+
+    @Test
+    void acceptReservesFleetThenPersistsShipment() {
+        AcceptOfferDto acceptance = offerForRequest("client-a", "driver-1", "AA-1");
+        Mockito.reset(fleet);
+        long before = shipments.count();
+
+        assignments.acceptOffer(acceptance);
+
+        // La réservation a bien été demandée pour l'expédition créée.
+        UUID shippedId = shipments.findAll().get((int) (shipments.count() - 1)).getId();
+        Mockito.verify(fleet).reserve(shippedId, "driver-1", "AA-1");
+        // ...et l'expédition est bien persistée (un de plus).
+        assertThat(shipments.count()).isEqualTo(before + 1);
+    }
+
+    @Test
+    void failedReservationRollsBackTheWholeAcceptance() {
+        AcceptOfferDto acceptance = offerForRequest("client-b", "driver-2", "BB-2");
+        Mockito.reset(fleet);
+        Mockito.doThrow(new FleetReservationException("chauffeur déjà réservé"))
+                .when(fleet).reserve(Mockito.any(), Mockito.anyString(), Mockito.anyString());
+        long before = shipments.count();
+
+        // L'acceptation échoue.
+        assertThatThrownBy(() -> assignments.acceptOffer(acceptance))
+                .isInstanceOf(FleetReservationException.class);
+
+        // Rollback : aucune expédition de plus n'est persistée (l'offre et la demande reviennent à leur état antérieur).
+        assertThat(shipments.count()).isEqualTo(before);
+    }
+}

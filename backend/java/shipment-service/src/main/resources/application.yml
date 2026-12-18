@@ -45,6 +45,14 @@ security:
   oauth2:
     enabled: ${KEYCLOAK_ENABLED:false}
 
+# Réserve la flotte (chauffeur + véhicule) auprès de Identity & Fleet à l'acceptation d'une offre.
+# Par défaut désactivé : un client no-op est utilisé, le service reste démarable/testable hors-ligne.
+logitrack:
+  fleet:
+    reservation:
+      enabled: ${FLEET_RESERVATION_ENABLED:false}
+      base-url: ${FLEET_RESERVATION_BASE_URL:http://localhost:8081}
+
 server:
   port: ${SERVER_PORT:8082}
 

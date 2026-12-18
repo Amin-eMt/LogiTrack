@@ -1,0 +1,25 @@
+package com.logitrack.shipmentservice.client;
+
+import java.util.UUID;
+
+/**
+ * Contrat d'appel inter-services vers Identity & Fleet : réservation d'une
+ * ressource flotte (chauffeur + véhicule) pour une expédition.
+ *
+ * <p>Le service Shipment appelle ce client lors de l'acceptation d'une offre.
+ * Une exception {@link FleetReservationException} est levée si la réservation
+ * échoue (conflit, ressource introuvable, service indisponible) : l'acceptation
+ * doit alors être annulée (rollback transactionnel) pour rester cohérente.
+ */
+public interface FleetReservationClient {
+
+    /**
+     * Réserve le chauffeur et le véhicule pour l'expédition donnée.
+     *
+     * @throws FleetReservationException si la réservation n'est pas possible
+     */
+    void reserve(UUID shipmentId, String driverUserId, String vehiclePlate);
+
+    /** Libère la réservation de l'expédition (annulation de l'affectation). */
+    void release(UUID shipmentId);
+}
