@@ -1,7 +1,41 @@
 using LogiTrack.Authentication;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using System.Text.Json;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.AddKeycloakAuthentication();
+var authority = builder.Configuration["Keycloak:Authority"]!;
+var internalAudience = builder.Configuration["Keycloak:InternalShipmentAudience"];
+if (string.IsNullOrWhiteSpace(internalAudience))
+    throw new InvalidOperationException("Keycloak:InternalShipmentAudience must be configured.");
+builder.Services.AddAuthentication().AddJwtBearer("shipment-internal", options =>
+{
+    options.Authority = authority;
+    options.Audience = internalAudience;
+    options.RequireHttpsMetadata = new Uri(authority).Scheme == Uri.UriSchemeHttps;
+    options.MapInboundClaims = false;
+    options.IncludeErrorDetails = false;
+});
+builder.Services.AddAuthorization(options =>
+    options.AddPolicy("tracking-service", policy =>
+    {
+        policy.AuthenticationSchemes.Add("shipment-internal");
+        policy.RequireAuthenticatedUser();
+        policy.RequireAssertion(context =>
+        {
+            var realmAccess = context.User.FindFirst("realm_access")?.Value;
+            if (realmAccess is null) return false;
+            try
+            {
+                using var json = JsonDocument.Parse(realmAccess);
+                return json.RootElement.TryGetProperty("roles", out var roles) &&
+                    roles.ValueKind == JsonValueKind.Array &&
+                    roles.EnumerateArray().Any(role =>
+                        role.ValueKind == JsonValueKind.String && role.GetString() == "tracking-service");
+            }
+            catch (JsonException) { return false; }
+        });
+    }));
 if (builder.Environment.IsDevelopment())
 {
     builder.Services.AddCors(options => options.AddPolicy("local-web", policy =>
