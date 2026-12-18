@@ -1,12 +1,14 @@
 package com.logitrack.shipmentservice.config;
 
 import com.logitrack.shipmentservice.client.FleetReservationClient;
+import com.logitrack.shipmentservice.client.FleetServiceTokenProvider;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.client.RestClient;
 
 import java.util.UUID;
@@ -27,8 +29,13 @@ public class FleetClientConfig {
 
     @Bean
     @ConditionalOnProperty(name = "logitrack.fleet.reservation.enabled", havingValue = "true")
-    public RestClient fleetRestClient() {
-        return RestClient.builder().build();
+    public RestClient fleetRestClient(ObjectProvider<FleetServiceTokenProvider> tokenProvider) {
+        RestClient.Builder builder = RestClient.builder();
+        tokenProvider.ifAvailable(provider -> builder.requestInterceptor((request, body, execution) -> {
+            request.getHeaders().setBearerAuth(provider.getToken());
+            return execution.execute(request, body);
+        }));
+        return builder.build();
     }
 
     @Bean
