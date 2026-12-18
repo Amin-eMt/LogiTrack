@@ -20,6 +20,8 @@ Le broker local transporte les événements métier entre services. Les position
 
 L'exchange `logitrack.events` est de type `topic` et durable. `notification.events` et `tracking.events` sont des files durables liées par `shipment.*`, ce qui correspond aux routing keys actuellement émises par le poller Java (`shipment.` suivi du type d'événement en minuscules). Les consommateurs doivent être idempotents avec `eventId`. Aucun message de test métier n'est publié par ces commandes. L'import est idempotent et peut être relancé après un nouveau démarrage ; il doit être fait sur un volume neuf avant le premier message métier.
 
+Sur le PC d'Amine, le broker est passé à l'état `healthy`. Une demande créée dans Shipment sous le profil H2 local a produit un événement via le poller ; `notification.events` et `tracking.events` ont reçu chacune un message. Les deux messages de test ont ensuite été retirés, et les files sont revenues à zéro message prêt.
+
 Pour arrêter le broker sans effacer ses données :
 
 ```powershell
