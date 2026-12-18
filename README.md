@@ -116,4 +116,12 @@ Les profils HTTP de développement utilisent le realm `logitrack` et l’audienc
 
 Les applications .NET refusent de démarrer si l’audience est vide ou si l’autorité n’est pas une URL HTTP(S) valide. HTTP est accepté uniquement pour une adresse locale en mode `Development`.
 
+### Démarrage d'une mission Tracking
+
+`POST /api/tracking/{shipmentId}/start` exige un jeton Keycloak avec le rôle `driver`. Tracking obtient ensuite un jeton de compte de service et appelle `GET /internal/shipments/{shipmentId}/assignment` sur Shipment. Il n'ouvre la mission que si `driverUserId` correspond au `sub` du chauffeur et si `status` vaut `ASSIGNED`. Réponses : `204` si le démarrage est accepté ou déjà actif pour ce chauffeur, `403` si le chauffeur diffère, `404` si l'expédition est absente, `409` si l'état interdit le départ et `503` si Keycloak ou Shipment n'est pas disponible.
+
+Pour le test local, définir `Shipment__ClientId` et `Shipment__ClientSecret` dans l'environnement du service Tracking. `Shipment__BaseUrl` vaut `http://localhost:8082` en développement. Le client Keycloak doit produire un jeton de service avec l'audience `logitrack-shipment-api` et le rôle de realm `tracking-service` convenus avec Marouane. Ne pas mettre le secret dans Git. La session active est pour l'instant conservée en mémoire : elle ne survit pas au redémarrage et doit être persistée, puis invalidée lors d'une annulation ou réaffectation, avant d'accepter des positions GPS réelles.
+
+Le [test local Tracking → Shipment](docs/architecture/tracking-shipment-smoke.md) vérifie avec un vrai Keycloak les refus `401` et `403`, puis l'appel interne jusqu'au `404` d'une expédition absente. Il crée et supprime un chauffeur de test temporaire.
+
 Angular et Flutter Android disposent d’un écran de connexion. Voir le [guide de démarrage des applications](docs/architecture/keycloak-frontend-login.md).
