@@ -496,6 +496,30 @@ paths:
         '200': { $ref: '#/components/responses/Shipment' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /internal/shipments/{shipmentId}/assignment:
+    get:
+      tags: [Affectation]
+      operationId: getInternalAssignmentByShipmentId
+      summary: Lecture de l'affectation par Tracking au démarrage de la mission
+      description: >-
+        Appel interne avec le compte de service Tracking. Le jeton Keycloak doit porter
+        l'audience logitrack-shipment-api et le rôle de realm tracking-service.
+        driverUserId est le sub Keycloak du chauffeur. Tracking ne démarre que pour
+        une expédition ASSIGNED et le chauffeur correspondant. Une annulation ou
+        réaffectation ultérieure doit invalider la session Tracking par notification ;
+        le transport de cette notification reste à convenir.
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/ShipmentId' }]
+      responses:
+        '200':
+          description: Affectation minimale
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InternalAssignmentDto' }
+        '401': { description: Jeton absent ou invalide }
+        '403': { description: Compte sans rôle tracking-service ou mode local ouvert }
+        '404': { $ref: '#/components/responses/NotFound' }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -685,6 +709,15 @@ components:
         status: { type: string, enum: [ASSIGNED, IN_TRANSIT, DELIVERED, CANCELLED] }
         createdAt: { $ref: '#/components/schemas/DateTime' }
         updatedAt: { $ref: '#/components/schemas/DateTime' }
+
+    InternalAssignmentDto:
+      type: object
+      additionalProperties: false
+      required: [shipmentId, driverUserId, status]
+      properties:
+        shipmentId: { type: string, format: uuid }
+        driverUserId: { type: string, description: sub Keycloak du chauffeur affecté }
+        status: { type: string, enum: [ASSIGNED, IN_TRANSIT, DELIVERED, CANCELLED] }
 
     DateTime:
       type: string

@@ -1,0 +1,93 @@
+package com.logitrack.shipmentservice;
+
+import com.logitrack.shipmentservice.dto.ShipmentDto;
+import com.logitrack.shipmentservice.exception.ResourceNotFoundException;
+import com.logitrack.shipmentservice.service.ShipmentAssignmentService;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+class InternalAssignmentControllerTest {
+    @DynamicPropertySource
+    static void properties(DynamicPropertyRegistry registry) {
+        registry.add("security.oauth2.enabled", () -> "true");
+        registry.add("spring.datasource.url", () -> "jdbc:h2:mem:internal-assignment;DB_CLOSE_DELAY=-1;INIT=CREATE SCHEMA IF NOT EXISTS shipment");
+        registry.add("spring.datasource.username", () -> "sa");
+        registry.add("spring.datasource.password", () -> "");
+        registry.add("spring.datasource.driver-class-name", () -> "org.h2.Driver");
+        registry.add("spring.flyway.enabled", () -> "false");
+        registry.add("spring.jpa.hibernate.ddl-auto", () -> "create-drop");
+    }
+
+    @Autowired MockMvc mvc;
+    @MockBean ShipmentAssignmentService assignments;
+    @MockBean JwtDecoder jwtDecoder;
+
+    private void token(String value, String role) {
+        Jwt jwt = Jwt.withTokenValue(value).header("alg", "RS256")
+                .subject("tracking-account").audience(List.of("logitrack-shipment-api"))
+                .issuedAt(Instant.now()).expiresAt(Instant.now().plusSeconds(60))
+                .claim("realm_access", Map.of("roles", List.of(role))).build();
+        when(jwtDecoder.decode(value)).thenReturn(jwt);
+    }
+
+    @Test
+    void foundReturnsOnlyMinimalAssignment() throws Exception {
+        UUID id = UUID.randomUUID();
+        ShipmentDto shipment = new ShipmentDto();
+        shipment.setId(id);
+        shipment.setDriverUserId("keycloak-driver-sub");
+        shipment.setStatus("ASSIGNED");
+        when(assignments.findById(id)).thenReturn(shipment);
+        token("tracking-token", "tracking-service");
+
+        mvc.perform(get("/internal/shipments/{id}/assignment", id)
+                .header("Authorization", "Bearer tracking-token"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.shipmentId").value(id.toString()))
+                .andExpect(jsonPath("$.driverUserId").value("keycloak-driver-sub"))
+                .andExpect(jsonPath("$.status").value("ASSIGNED"))
+                .andExpect(jsonPath("$.vehiclePlate").doesNotExist());
+    }
+
+    @Test
+    void missingShipmentReturns404() throws Exception {
+        UUID id = UUID.randomUUID();
+        when(assignments.findById(id)).thenThrow(new ResourceNotFoundException("Shipment not found"));
+        token("tracking-token-missing", "tracking-service");
+        mvc.perform(get("/internal/shipments/{id}/assignment", id)
+                .header("Authorization", "Bearer tracking-token-missing"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void otherRoleCannotReadAssignment() throws Exception {
+        token("driver-token", "driver");
+        mvc.perform(get("/internal/shipments/{id}/assignment", UUID.randomUUID())
+                .header("Authorization", "Bearer driver-token"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void anonymousCannotReadAssignment() throws Exception {
+        mvc.perform(get("/internal/shipments/{id}/assignment", UUID.randomUUID()))
+                .andExpect(status().isUnauthorized());
+    }
+}

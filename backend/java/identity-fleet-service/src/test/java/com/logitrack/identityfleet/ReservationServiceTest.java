@@ -137,7 +137,7 @@ class ReservationServiceTest {
         chauffeurRepository.save(new Chauffeur(du.getId().toString(), carrierId, "CE"));
         String plate = "PLT-" + base;
         vehiculeRepository.save(new Vehicule(carrierId, plate, "Renault", "T", 25000));
-        return new FleetResource(du.getId().toString(), plate);
+        return new FleetResource(du.getKeycloakSub(), plate);
     }
 
     @Test
@@ -156,5 +156,14 @@ class ReservationServiceTest {
                 reservationService.reserveByResource(
                         new ReservationByResourceRequest(UUID.randomUUID(), f.driverUserId(), f.vehiclePlate())))
                 .isInstanceOf(ResourceConflictException.class);
+    }
+
+    @Test
+    void reserveByResourceRejectsApplicationUserIdInsteadOfKeycloakSub() {
+        FleetResource f = newFleet("sub-check");
+        UUID applicationUserId = utilisateurRepository.findByKeycloakSub(f.driverUserId()).orElseThrow().getId();
+        assertThatThrownBy(() -> reservationService.reserveByResource(
+                new ReservationByResourceRequest(UUID.randomUUID(), applicationUserId.toString(), f.vehiclePlate())))
+                .isInstanceOf(com.logitrack.identityfleet.exception.ResourceNotFoundException.class);
     }
 }

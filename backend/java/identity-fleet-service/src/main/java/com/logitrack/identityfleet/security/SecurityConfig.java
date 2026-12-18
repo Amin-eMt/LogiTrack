@@ -25,7 +25,7 @@ import org.springframework.security.web.SecurityFilterChain;
  *       {@link org.springframework.security.oauth2.jwt.JwtDecoder} is provided
  *       by Spring Boot auto-configuration from {@code spring.security.oauth2.resourceserver.jwt}
  *       (issuer-uri / jwk-set-uri), validating the signature and the issuer; when
- *       {@code spring.security.oauth2.resourceserver.jwt.audience-list} is set it
+ *       {@code spring.security.oauth2.resourceserver.jwt.audiences} is set it
  *       also validates the audience.</li>
  *   <li>{@code false} / absent — permissive fallback: every request allowed,
  *       so the service starts and is testable without Keycloak.</li>
@@ -61,7 +61,7 @@ public class SecurityConfig {
             .oauth2ResourceServer(oauth2 -> oauth2
                 .jwt(jwt -> jwt
                     // Authentication via Keycloak JWT. The JwtDecoder bean comes from
-                    // Spring Boot auto-configuration (issuer-uri / jwk-set-uri / audience-list).
+                    // Spring Boot auto-configuration (issuer-uri / jwk-set-uri / audiences).
                     .jwtAuthenticationConverter(jwtAuthenticationConverter())
                 )
             );

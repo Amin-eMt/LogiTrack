@@ -23,10 +23,10 @@ public class SecurityConfig {
     /**
      * Secured chain (Keycloak present): every endpoint except health/OpenAPI requires a
      * valid JWT. The JwtDecoder comes from Spring Boot auto-configuration
-     * (issuer-uri / jwk-set-uri); when {@code spring.security.oauth2.resourceserver.jwt.audience-list}
+     * (issuer-uri / jwk-set-uri); when {@code spring.security.oauth2.resourceserver.jwt.audiences}
      * is set, the token's audience is validated too — closing the "any valid token from
-     * any realm is accepted" gap. Role-based authorization remains an open decision to
-     * agree with the other developer + Keycloak realm.
+     * any realm is accepted" gap. The internal Tracking read additionally requires
+     * its dedicated realm role.
      */
     @Bean
     @ConditionalOnProperty(prefix = "security.oauth2", name = "enabled", havingValue = "true")
@@ -36,6 +36,8 @@ public class SecurityConfig {
             .csrf(csrf -> csrf.disable())
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/actuator/health", "/actuator/info", "/v3/api-docs/**", "/swagger-ui/**").permitAll()
+                .requestMatchers("/internal/shipments/*/assignment").hasRole("TRACKING-SERVICE")
+                .requestMatchers("/internal/**").denyAll()
                 .anyRequest().authenticated()
             )
             .oauth2ResourceServer(oauth2 -> oauth2
@@ -53,7 +55,9 @@ public class SecurityConfig {
         http
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .csrf(csrf -> csrf.disable())
-            .authorizeHttpRequests(auth -> auth.anyRequest().permitAll());
+            .authorizeHttpRequests(auth -> auth
+                .requestMatchers("/internal/**").denyAll()
+                .anyRequest().permitAll());
 
         return http.build();
     }

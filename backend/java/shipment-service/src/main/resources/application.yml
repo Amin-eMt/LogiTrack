@@ -42,7 +42,7 @@ spring:
           jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:8080/fake/certs}
           # Quand renseigné, les jetons sont aussi validés contre cette audience
           # (sinon : n'importe quel jeton valide de l'issuer serait accepté).
-          audience-list: ${KEYCLOAK_AUDIENCE:}
+          audiences: ${KEYCLOAK_AUDIENCE:}
 
 security:
   oauth2:

@@ -1,6 +1,7 @@
 package com.logitrack.identityfleet.service;
 
 import com.logitrack.identityfleet.domain.Chauffeur;
+import com.logitrack.identityfleet.domain.Utilisateur;
 import com.logitrack.identityfleet.domain.Reservation;
 import com.logitrack.identityfleet.domain.Vehicule;
 import com.logitrack.identityfleet.dto.ReservationRequest;
@@ -8,6 +9,7 @@ import com.logitrack.identityfleet.dto.ReservationByResourceRequest;
 import com.logitrack.identityfleet.exception.ResourceConflictException;
 import com.logitrack.identityfleet.exception.ResourceNotFoundException;
 import com.logitrack.identityfleet.repository.ChauffeurRepository;
+import com.logitrack.identityfleet.repository.UtilisateurRepository;
 import com.logitrack.identityfleet.repository.ReservationRepository;
 import com.logitrack.identityfleet.repository.VehiculeRepository;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -29,14 +31,17 @@ public class ReservationService {
 
     private final ReservationRepository reservationRepository;
     private final ChauffeurRepository chauffeurRepository;
+    private final UtilisateurRepository utilisateurRepository;
     private final VehiculeRepository vehiculeRepository;
 
     public ReservationService(ReservationRepository reservationRepository,
                               ChauffeurRepository chauffeurRepository,
-                              VehiculeRepository vehiculeRepository) {
+                              VehiculeRepository vehiculeRepository,
+                              UtilisateurRepository utilisateurRepository) {
         this.reservationRepository = reservationRepository;
         this.chauffeurRepository = chauffeurRepository;
         this.vehiculeRepository = vehiculeRepository;
+        this.utilisateurRepository = utilisateurRepository;
     }
 
     @Transactional
@@ -78,13 +83,17 @@ public class ReservationService {
     }
 
     /**
-     * Réservation par identifiants métier : le chauffeur est résolu par son utilisateur
-     * (profil applicatif) et le véhicule par son immatriculation. C'est le contrat utilisé
+     * Réservation par identifiants métier : le chauffeur est résolu par son sub Keycloak
+     * via le profil applicatif et le véhicule par son immatriculation. C'est le contrat utilisé
      * par le service Shipment, qui ne connaît pas les UUIDs internes de la flotte.
      */
     @Transactional
     public Reservation reserveByResource(ReservationByResourceRequest request) {
-        Chauffeur chauffeur = chauffeurRepository.findByUtilisateurId(request.getDriverUserId())
+        Utilisateur user = utilisateurRepository.findByKeycloakSub(request.getDriverUserId())
+                .filter(u -> u.getRole() == Utilisateur.Role.CHAUFFEUR)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Profil chauffeur introuvable pour le sub Keycloak " + request.getDriverUserId()));
+        Chauffeur chauffeur = chauffeurRepository.findByUtilisateurId(user.getId().toString())
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Chauffeur introuvable pour l'utilisateur " + request.getDriverUserId()));
         Vehicule vehicule = vehiculeRepository.findByImmatriculation(request.getVehiclePlate())
