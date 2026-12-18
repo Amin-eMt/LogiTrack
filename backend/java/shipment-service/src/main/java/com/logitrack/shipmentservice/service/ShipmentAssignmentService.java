@@ -7,12 +7,16 @@ import com.logitrack.shipmentservice.domain.Shipment;
 import com.logitrack.shipmentservice.domain.ShipmentRequest;
 import com.logitrack.shipmentservice.dto.AcceptOfferDto;
 import com.logitrack.shipmentservice.dto.ShipmentDto;
+import com.logitrack.shipmentservice.event.EventPublisher;
+import com.logitrack.shipmentservice.event.OfferAcceptedPayload;
+import com.logitrack.shipmentservice.event.ShipmentAssignedPayload;
 import com.logitrack.shipmentservice.exception.ResourceConflictException;
 import com.logitrack.shipmentservice.exception.ResourceNotFoundException;
 import com.logitrack.shipmentservice.repository.OfferRepository;
 import com.logitrack.shipmentservice.repository.ShipmentRequestRepository;
 import com.logitrack.shipmentservice.repository.ShipmentRepository;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
@@ -26,15 +30,18 @@ public class ShipmentAssignmentService {
     private final ShipmentRequestRepository requestRepository;
     private final ShipmentRepository shipmentRepository;
     private final FleetReservationClient fleetReservationClient;
+    private final EventPublisher eventPublisher;
 
     public ShipmentAssignmentService(OfferRepository offerRepository,
             ShipmentRequestRepository requestRepository,
             ShipmentRepository shipmentRepository,
-            FleetReservationClient fleetReservationClient) {
+            FleetReservationClient fleetReservationClient,
+            EventPublisher eventPublisher) {
         this.offerRepository = offerRepository;
         this.requestRepository = requestRepository;
         this.shipmentRepository = shipmentRepository;
         this.fleetReservationClient = fleetReservationClient;
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional
@@ -70,6 +77,23 @@ public class ShipmentAssignmentService {
         request.setUpdatedAt(LocalDateTime.now());
         requestRepository.save(request);
 
+        // Event: OfferAccepted
+        eventPublisher.publish(
+                UUID.randomUUID(),
+                "OfferAccepted",
+                1,
+                LocalDateTime.now(),
+                request.getId(),
+                new OfferAcceptedPayload(
+                        request.getId(),
+                        offerId,
+                        offer.getCarrierUserId(),
+                        offer.getPrice(),
+                        offer.getEstimatedDeliveryDays(),
+                        LocalDateTime.now()
+                )
+        );
+
         // Create the shipment, referencing the accepted offer.
         Shipment shipment = new Shipment(request, offerId, dto.getDriverUserId(), dto.getVehiclePlate());
         shipment.setStatus(Shipment.Status.ASSIGNED);
@@ -80,6 +104,27 @@ public class ShipmentAssignmentService {
         // l'exception FleetReservationException propage le rollback de toute la
         // transaction : offre, demande et expédition reviennent à leur état antérieur.
         fleetReservationClient.reserve(shipment.getId(), dto.getDriverUserId(), dto.getVehiclePlate());
+
+        // Event: ShipmentAssigned (includes reservationId from fleet response if available)
+        // Note: the fleet client currently returns void; we pass null for reservationId
+        // as we don't capture the reservation ID yet. This can be enhanced later.
+        eventPublisher.publish(
+                UUID.randomUUID(),
+                "ShipmentAssigned",
+                1,
+                LocalDateTime.now(),
+                shipment.getId(),
+                new ShipmentAssignedPayload(
+                        shipment.getId(),
+                        request.getId(),
+                        offerId,
+                        dto.getDriverUserId(),
+                        dto.getVehiclePlate(),
+                        shipment.getStatus().name(),
+                        null,
+                        LocalDateTime.now()
+                )
+        );
 
         return toDto(shipment);
     }

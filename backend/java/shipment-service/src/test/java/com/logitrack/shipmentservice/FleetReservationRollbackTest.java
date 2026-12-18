@@ -43,11 +43,20 @@ class FleetReservationRollbackTest {
 
     @DynamicPropertySource
     static void overrideDatasourceProperties(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", () -> "jdbc:h2:mem:logitrack-shipping;DB_CLOSE_DELAY=-1;INIT=CREATE SCHEMA IF NOT EXISTS shipment");
+        // H2 en mode PostgreSQL + Flyway : le schéma shipment et les tables
+        // (dont event_outbox V3) sont créés par les migrations.
+        // DATABASE_TO_LOWER=TRUE : identifiants en minuscules, cohérent avec le mode
+        // PostgreSQL (sinon H2 crée SHIPMENT et shipment en double).
+        registry.add("spring.datasource.url",
+                () -> "jdbc:h2:mem:logitrack-rollback;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE;MODE=PostgreSQL;INIT=CREATE SCHEMA IF NOT EXISTS shipment");
         registry.add("spring.datasource.username", () -> "sa");
         registry.add("spring.datasource.password", () -> "");
         registry.add("spring.datasource.driver-class-name", () -> "org.h2.Driver");
-        registry.add("spring.flyway.enabled", () -> "false");
+        registry.add("spring.flyway.enabled", () -> "true");
+        registry.add("spring.jpa.hibernate.ddl-auto", () -> "none");
+        registry.add("spring.datasource.hikari.connection-init-sql", () -> "SET SCHEMA shipment");
+        // Le client est mocké via @MockBean ; on ne doit pas activer l'implémentation HTTP.
+        registry.add("logitrack.fleet.reservation.enabled", () -> "false");
         registry.add("spring.jpa.hibernate.ddl-auto", () -> "create-drop");
         // Le client est mocké via @MockitoBean ; on ne doit pas activer l'implémentation HTTP.
         registry.add("logitrack.fleet.reservation.enabled", () -> "false");

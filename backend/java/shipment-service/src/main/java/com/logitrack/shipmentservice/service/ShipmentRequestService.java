@@ -4,6 +4,8 @@ import com.logitrack.shipmentservice.domain.ShipmentRequest;
 import com.logitrack.shipmentservice.domain.ShipmentRequest.Status;
 import com.logitrack.shipmentservice.dto.CreateShipmentRequestDto;
 import com.logitrack.shipmentservice.dto.ShipmentRequestDto;
+import com.logitrack.shipmentservice.event.EventPublisher;
+import com.logitrack.shipmentservice.event.ShipmentRequestCreatedPayload;
 import com.logitrack.shipmentservice.exception.ResourceNotFoundException;
 import com.logitrack.shipmentservice.repository.ShipmentRequestRepository;
 
@@ -19,9 +21,12 @@ import org.springframework.transaction.annotation.Transactional;
 public class ShipmentRequestService {
 
     private final ShipmentRequestRepository requestRepository;
+    private final EventPublisher eventPublisher;
 
-    public ShipmentRequestService(ShipmentRequestRepository requestRepository) {
+    public ShipmentRequestService(ShipmentRequestRepository requestRepository,
+                                  EventPublisher eventPublisher) {
         this.requestRepository = requestRepository;
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional
@@ -35,6 +40,26 @@ public class ShipmentRequestService {
         );
         request.setStatus(Status.OPEN);
         request = requestRepository.save(request);
+
+        // Publish ShipmentRequestCreated event (outbox)
+        eventPublisher.publish(
+                UUID.randomUUID(),
+                "ShipmentRequestCreated",
+                1,
+                request.getCreatedAt(),
+                request.getId(),
+                new ShipmentRequestCreatedPayload(
+                        request.getId(),
+                        request.getClientUserId(),
+                        request.getOrigin(),
+                        request.getDestination(),
+                        request.getGoodsDescription(),
+                        request.getWeightKg(),
+                        request.getStatus().name(),
+                        request.getCreatedAt()
+                )
+        );
+
         return toDto(request);
     }
 
