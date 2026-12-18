@@ -103,11 +103,9 @@ public class ShipmentAssignmentService {
         // Si la réservation échoue (conflit, ressource introuvable, service injoignable),
         // l'exception FleetReservationException propage le rollback de toute la
         // transaction : offre, demande et expédition reviennent à leur état antérieur.
-        fleetReservationClient.reserve(shipment.getId(), dto.getDriverUserId(), dto.getVehiclePlate());
+        UUID reservationId = fleetReservationClient.reserve(shipment.getId(), dto.getDriverUserId(), dto.getVehiclePlate());
 
-        // Event: ShipmentAssigned (includes reservationId from fleet response if available)
-        // Note: the fleet client currently returns void; we pass null for reservationId
-        // as we don't capture the reservation ID yet. This can be enhanced later.
+        // Event: ShipmentAssigned (with reservationId from Fleet response)
         eventPublisher.publish(
                 UUID.randomUUID(),
                 "ShipmentAssigned",
@@ -121,7 +119,7 @@ public class ShipmentAssignmentService {
                         dto.getDriverUserId(),
                         dto.getVehiclePlate(),
                         shipment.getStatus().name(),
-                        null,
+                        reservationId,
                         LocalDateTime.now()
                 )
         );

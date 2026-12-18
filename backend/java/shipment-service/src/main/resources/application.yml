@@ -56,6 +56,13 @@ logitrack:
       enabled: ${FLEET_RESERVATION_ENABLED:false}
       base-url: ${FLEET_RESERVATION_BASE_URL:http://localhost:8081}
 
+# Event publisher (outbox → RabbitMQ)
+event:
+  publisher:
+    exchange: ${EVENT_PUBLISHER_EXCHANGE:logitrack.events}
+    batch-size: ${EVENT_PUBLISHER_BATCH_SIZE:100}
+    poll-interval-ms: ${EVENT_PUBLISHER_POLL_INTERVAL_MS:5000}
+
 server:
   port: ${SERVER_PORT:8082}
 

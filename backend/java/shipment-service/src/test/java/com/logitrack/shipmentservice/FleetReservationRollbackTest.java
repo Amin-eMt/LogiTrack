@@ -89,6 +89,8 @@ class FleetReservationRollbackTest {
     void acceptReservesFleetThenPersistsShipment() {
         AcceptOfferDto acceptance = offerForRequest("client-a", "driver-1", "AA-1");
         Mockito.reset(fleet);
+        Mockito.when(fleet.reserve(Mockito.any(), Mockito.anyString(), Mockito.anyString()))
+                .thenReturn(UUID.randomUUID());
         long before = shipments.count();
 
         assignments.acceptOffer(acceptance);

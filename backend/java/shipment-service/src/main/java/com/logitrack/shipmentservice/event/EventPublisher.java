@@ -5,7 +5,9 @@ import com.logitrack.shipmentservice.domain.EventOutbox;
 import com.logitrack.shipmentservice.repository.EventOutboxRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -15,9 +17,8 @@ import java.util.UUID;
 
 /**
  * Publie les événements métier dans la table outbox (même transaction que
- * l'opération métier). Le retrait RabbitMQ réel est un concerné séparé
- * (poller planifié) ; ici on se contente d'écrire la ligne outbox de façon
- * fiable et transactionnelle.
+ * l'opération métier). Un poller planifié lit les événements non publiés
+ * et les envoie à RabbitMQ, puis les marque publiés.
  */
 @Service
 public class EventPublisher {
@@ -26,10 +27,20 @@ public class EventPublisher {
 
     private final EventOutboxRepository outboxRepository;
     private final ObjectMapper objectMapper;
+    private final RabbitTemplate rabbitTemplate;
 
-    public EventPublisher(EventOutboxRepository outboxRepository, ObjectMapper objectMapper) {
+    @Value("${event.publisher.exchange:logitrack.events}")
+    private String exchange;
+
+    @Value("${event.publisher.batch-size:100}")
+    private int batchSize;
+
+    public EventPublisher(EventOutboxRepository outboxRepository,
+                          ObjectMapper objectMapper,
+                          RabbitTemplate rabbitTemplate) {
         this.outboxRepository = outboxRepository;
         this.objectMapper = objectMapper;
+        this.rabbitTemplate = rabbitTemplate;
     }
 
     /**
@@ -49,29 +60,55 @@ public class EventPublisher {
     }
 
     /**
-     * Prend un lot d'événements non publiés et les publie via RabbitMQ (à implémenter
-     * quand le broker est dispo). Marque les lignes comme publiées dans la même
-     * transaction (batching pour éviter les deadlocks).
-     *
-     * Note : à implémenter quand RabbitMQ est dispo. Pour la PFA on peut laisser
-     * cette méthode no-op tant que le broker n'est pas configuré ; les événements
-     * s'accumulent dans l'outbox sans perte.
+     * Poller planifié : lit un lot d'événements non publiés, les envoie à RabbitMQ,
+     * et les marque publiés. Exécuté toutes les 5 secondes par défaut.
      */
+    @Scheduled(fixedDelayString = "${event.publisher.poll-interval-ms:5000}")
     @Transactional
-    public int publishPendingBatch(int batchSize) {
+    public void publishPendingBatch() {
         List<EventOutbox> pending = outboxRepository.findByPublishedFalseOrderByCreatedAtAsc()
                 .stream().limit(batchSize).toList();
 
         if (pending.isEmpty()) {
-            return 0;
+            return;
         }
 
-        // TODO: RabbitMQ publish here (via Spring AMQP RabbitTemplate).
-        // For now: no-op accumulation, no data loss.
+        int sent = 0;
+        for (EventOutbox outbox : pending) {
+            try {
+                // Routing key: shipment.<eventType.lower> (ex: shipment.shipmentrequestcreated)
+                String routingKey = "shipment." + outbox.getEventType().toLowerCase();
 
-        List<UUID> ids = pending.stream().map(EventOutbox::getId).toList();
-        outboxRepository.markPublished(ids, java.time.LocalDateTime.now());
-        log.debug("Marked {} outbox events as published (no-op RabbitMQ)", ids.size());
-        return ids.size();
+                rabbitTemplate.convertAndSend(
+                        exchange,
+                        routingKey,
+                        outbox.getPayload(),
+                        message -> {
+                            message.getMessageProperties().setContentType("application/json");
+                            message.getMessageProperties().setHeader("x-logitrack.event-id", outbox.getEventId().toString());
+                            message.getMessageProperties().setHeader("x-logitrack.event-type", outbox.getEventType());
+                            message.getMessageProperties().setHeader("x-logitrack.correlation-id", outbox.getCorrelationId().toString());
+                            message.getMessageProperties().setHeader("x-logitrack.schema-version", outbox.getSchemaVersion());
+                            return message;
+                        });
+
+                sent++;
+            } catch (Exception e) {
+                log.error("Failed to publish event {} (eventId={}) to RabbitMQ",
+                        outbox.getEventType(), outbox.getEventId(), e);
+                // On s'arrête au premier échec pour ne pas marquer d'événements comme publiés
+                // sans qu'ils ne soient réellement envoyés. Le prochain run réessaiera.
+                break;
+            }
+        }
+
+        if (sent > 0) {
+            List<UUID> ids = pending.stream()
+                    .limit(sent)
+                    .map(EventOutbox::getId)
+                    .toList();
+            outboxRepository.markPublished(ids, java.time.LocalDateTime.now());
+            log.debug("Published {} outbox events to RabbitMQ (exchange={})", sent, exchange);
+        }
     }
 }

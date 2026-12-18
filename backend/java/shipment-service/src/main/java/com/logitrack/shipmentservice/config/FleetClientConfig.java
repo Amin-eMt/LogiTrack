@@ -37,8 +37,9 @@ public class FleetClientConfig {
         Logger log = LoggerFactory.getLogger(FleetClientConfig.class);
         return new FleetReservationClient() {
             @Override
-            public void reserve(UUID shipmentId, String driverUserId, String vehiclePlate) {
+            public UUID reserve(UUID shipmentId, String driverUserId, String vehiclePlate) {
                 log.info("Fleet reservation disabled: skip driver/vehicle reservation for shipment {}", shipmentId);
+                return UUID.randomUUID();
             }
 
             @Override

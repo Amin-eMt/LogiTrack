@@ -16,9 +16,10 @@ public interface FleetReservationClient {
     /**
      * Réserve le chauffeur et le véhicule pour l'expédition donnée.
      *
+     * @return l'identifiant de la réservation créée côté Fleet
      * @throws FleetReservationException si la réservation n'est pas possible
      */
-    void reserve(UUID shipmentId, String driverUserId, String vehiclePlate);
+    UUID reserve(UUID shipmentId, String driverUserId, String vehiclePlate);
 
     /** Libère la réservation de l'expédition (annulation de l'affectation). */
     void release(UUID shipmentId);

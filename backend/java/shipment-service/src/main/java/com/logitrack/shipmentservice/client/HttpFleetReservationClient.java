@@ -32,14 +32,15 @@ public class HttpFleetReservationClient implements FleetReservationClient {
     }
 
     @Override
-    public void reserve(UUID shipmentId, String driverUserId, String vehiclePlate) {
+    public UUID reserve(UUID shipmentId, String driverUserId, String vehiclePlate) {
         FleetReservationPayload payload = new FleetReservationPayload(shipmentId, driverUserId, vehiclePlate);
         try {
-            restClient.post()
+            // Fleet renvoie la réservation créée (avec son id)
+            return restClient.post()
                     .uri(baseUrl + "/api/reservations/by-resource")
                     .body(payload)
                     .retrieve()
-                    .toBodilessEntity();
+                    .body(UUID.class);
         } catch (HttpStatusCodeException ex) {
             throw new FleetReservationException(
                     "Réservation flotte refusée : HTTP " + ex.getStatusCode() + " (" + ex.getResponseBodyAsString() + ")", ex);
