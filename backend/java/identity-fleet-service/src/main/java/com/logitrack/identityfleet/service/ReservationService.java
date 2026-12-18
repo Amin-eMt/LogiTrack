@@ -4,6 +4,7 @@ import com.logitrack.identityfleet.domain.Chauffeur;
 import com.logitrack.identityfleet.domain.Reservation;
 import com.logitrack.identityfleet.domain.Vehicule;
 import com.logitrack.identityfleet.dto.ReservationRequest;
+import com.logitrack.identityfleet.dto.ReservationByResourceRequest;
 import com.logitrack.identityfleet.exception.ResourceConflictException;
 import com.logitrack.identityfleet.exception.ResourceNotFoundException;
 import com.logitrack.identityfleet.repository.ChauffeurRepository;
@@ -74,6 +75,23 @@ public class ReservationService {
         // On ne modifie volontairement pas le flag disponible du chauffeur/véhicule :
         // c'est l'existence d'une réservation ACTIVE qui est la source de vérité.
         return reservation;
+    }
+
+    /**
+     * Réservation par identifiants métier : le chauffeur est résolu par son utilisateur
+     * (profil applicatif) et le véhicule par son immatriculation. C'est le contrat utilisé
+     * par le service Shipment, qui ne connaît pas les UUIDs internes de la flotte.
+     */
+    @Transactional
+    public Reservation reserveByResource(ReservationByResourceRequest request) {
+        Chauffeur chauffeur = chauffeurRepository.findByUtilisateurId(request.getDriverUserId())
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Chauffeur introuvable pour l'utilisateur " + request.getDriverUserId()));
+        Vehicule vehicule = vehiculeRepository.findByImmatriculation(request.getVehiclePlate())
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Véhicule introuvable pour l'immatriculation " + request.getVehiclePlate()));
+
+        return reserve(new ReservationRequest(request.getShipmentId(), chauffeur.getId(), vehicule.getId()));
     }
 
     @Transactional

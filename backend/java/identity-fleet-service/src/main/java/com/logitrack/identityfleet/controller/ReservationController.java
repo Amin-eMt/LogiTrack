@@ -1,6 +1,7 @@
 package com.logitrack.identityfleet.controller;
 
 import com.logitrack.identityfleet.domain.Reservation;
+import com.logitrack.identityfleet.dto.ReservationByResourceRequest;
 import com.logitrack.identityfleet.dto.ReservationRequest;
 import com.logitrack.identityfleet.service.ReservationService;
 import jakarta.validation.Valid;
@@ -27,6 +28,12 @@ public class ReservationController {
     @PostMapping
     public ResponseEntity<Reservation> reserve(@Valid @RequestBody ReservationRequest request) {
         return ResponseEntity.ok(reservationService.reserve(request));
+    }
+
+    /** Contrat utilisé par le service Shipment : chauffeur par utilisateur, véhicule par immatriculation. */
+    @PostMapping("/by-resource")
+    public ResponseEntity<Reservation> reserveByResource(@Valid @RequestBody ReservationByResourceRequest request) {
+        return ResponseEntity.ok(reservationService.reserveByResource(request));
     }
 
     @PostMapping("/{shipmentId}/release")

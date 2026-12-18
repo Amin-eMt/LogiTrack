@@ -5,6 +5,7 @@ import com.logitrack.identityfleet.domain.Reservation;
 import com.logitrack.identityfleet.domain.Transporteur;
 import com.logitrack.identityfleet.domain.Utilisateur;
 import com.logitrack.identityfleet.domain.Vehicule;
+import com.logitrack.identityfleet.dto.ReservationByResourceRequest;
 import com.logitrack.identityfleet.dto.ReservationRequest;
 import com.logitrack.identityfleet.exception.ResourceConflictException;
 import com.logitrack.identityfleet.repository.ChauffeurRepository;
@@ -120,5 +121,40 @@ class ReservationServiceTest {
         assertThat(persisted.getStatut()).isEqualTo(Reservation.Statut.RELEASED);
         assertThat(persisted.getActiveChauffeurUuid()).isNull();
         assertThat(persisted.getActiveVehiculeUuid()).isNull();
+    }
+
+    /** Ressources de test : le chauffeur est identifié par son utilisateur, le véhicule par son immatriculation. */
+    private record FleetResource(String driverUserId, String vehiclePlate) {}
+
+    private FleetResource newFleet(String base) {
+        Utilisateur tu = utilisateurRepository.save(
+                new Utilisateur("kc-carrier-" + base, "carrier" + base + "@test.fr", "Car", "R", Utilisateur.Role.TRANSPORTEUR));
+        String carrierId = transporteurRepository
+                .save(new Transporteur(tu.getId().toString(), "Transco-" + base, "5500000000"))
+                .getId().toString();
+        Utilisateur du = utilisateurRepository.save(
+                new Utilisateur("kc-driver-" + base, "driver" + base + "@test.fr", "Ch", "A", Utilisateur.Role.CHAUFFEUR));
+        chauffeurRepository.save(new Chauffeur(du.getId().toString(), carrierId, "CE"));
+        String plate = "PLT-" + base;
+        vehiculeRepository.save(new Vehicule(carrierId, plate, "Renault", "T", 25000));
+        return new FleetResource(du.getId().toString(), plate);
+    }
+
+    @Test
+    void reserveByResourceResolvesDriverAndVehicle() {
+        FleetResource f = newFleet("r1");
+        UUID shipmentId = UUID.randomUUID();
+
+        Reservation r = reservationService.reserveByResource(
+                new ReservationByResourceRequest(shipmentId, f.driverUserId(), f.vehiclePlate()));
+        assertThat(r.getStatut()).isEqualTo(Reservation.Statut.ACTIVE);
+        assertThat(r.getChauffeurId()).isNotNull();
+        assertThat(r.getVehiculeId()).isNotNull();
+
+        // Deuxième expédition demandant la même ressource -> conflit.
+        assertThatThrownBy(() ->
+                reservationService.reserveByResource(
+                        new ReservationByResourceRequest(UUID.randomUUID(), f.driverUserId(), f.vehiclePlate())))
+                .isInstanceOf(ResourceConflictException.class);
     }
 }
