@@ -1,0 +1,113 @@
+openapi: 3.0.3
+info:
+  title: LogiTrack Notifications API — proposal
+  version: 0.1.0
+  description: >-
+    Draft for Amine and Marouane to review. It does not yet define an implemented API.
+    Notifications are in-app only in this proposed first version.
+servers:
+  - url: http://localhost:5000
+    description: Local YARP gateway
+security:
+  - keycloakBearer: []
+paths:
+  /api/notifications:
+    get:
+      summary: List the current user's notifications
+      description: >-
+        The recipient is taken from the validated Keycloak sub claim, never from
+        a client-supplied parameter. Results are ordered by createdAt descending,
+        then id descending, so pagination is stable when timestamps match.
+      operationId: listMyNotifications
+      parameters:
+        - name: limit
+          in: query
+          description: Maximum number of items to return.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: cursor
+          in: query
+          description: Opaque cursor returned by a preceding page.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: A page of the current user's notifications.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationPage'
+        '400':
+          description: Invalid limit or cursor.
+        '401':
+          description: Missing or invalid access token.
+  /api/notifications/{id}/read:
+    put:
+      summary: Mark one of the current user's notifications as read
+      description: >-
+        Idempotent: calling this operation again leaves the original readAt
+        timestamp unchanged. An unknown id and another user's id both return 404.
+      operationId: markMyNotificationRead
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Notification identifier.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Marked as read, or already read.
+        '400':
+          description: Invalid notification identifier.
+        '401':
+          description: Missing or invalid access token.
+        '404':
+          description: Notification does not exist for this user.
+components:
+  securitySchemes:
+    keycloakBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Keycloak access token with the logitrack-dotnet-api audience.
+  schemas:
+    NotificationPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Notification'
+        nextCursor:
+          type: string
+          nullable: true
+          description: Null when there are no more items.
+    Notification:
+      type: object
+      required: [id, type, title, body, createdAt, readAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        type:
+          type: string
+          description: Category names will be agreed with the event contract.
+        title:
+          type: string
+        body:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+          description: UTC timestamp.
+        readAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: UTC timestamp of the first read, or null if unread.
