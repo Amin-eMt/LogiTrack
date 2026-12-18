@@ -1,8 +1,6 @@
 -- LogiTrack - Shipment microservice
 -- Schéma dédié : shipment
--- Migration V1 : création du schéma et des tables
-
-CREATE SCHEMA IF NOT EXISTS shipment;
+-- Migration V1 : tables du schéma provisionné par l'infrastructure
 
 SET search_path TO shipment;
 
