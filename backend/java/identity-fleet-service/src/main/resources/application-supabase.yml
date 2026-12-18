@@ -1,0 +1,17 @@
+spring:
+  # Profil SUPABASE : PostgreSQL externe via variables d'environnement.
+  # Requis : DATASOURCE_URL (JDBC Supabase, pooler), DATASOURCE_USERNAME, DATASOURCE_PASSWORD.
+  datasource:
+    url: ${DATASOURCE_URL:}
+    username: ${DATASOURCE_USERNAME:}
+    password: ${DATASOURCE_PASSWORD:}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    database-platform: org.hibernate.dialect.PostgreSQLDialect
+  flyway:
+    enabled: ${FLYWAY_ENABLED:true}
+
+management:
+  health:
+    db:
+      enabled: true

@@ -1,0 +1,73 @@
+spring:
+  application:
+    name: identity-fleet-service
+
+  # Profils disponibles :
+  #   local    -> H2 embarqué, pas d'infrastructure externe requise
+  #   supabase -> PostgreSQL via DATASOURCE_URL (Supabase)
+  # Activation : --spring.profiles.active=local  ou  --spring.profiles.active=supabase
+
+  datasource:
+    url: ${DATASOURCE_URL:}
+    username: ${DATASOURCE_USERNAME:}
+    password: ${DATASOURCE_PASSWORD:}
+    driver-class-name: ${DATASOURCE_DRIVER_CLASS_NAME:org.postgresql.Driver}
+
+  jpa:
+    hibernate:
+      ddl-auto: none
+    show-sql: false
+    properties:
+      hibernate:
+        format_sql: false
+
+  flyway:
+    enabled: ${FLYWAY_ENABLED:false}
+    locations: classpath:db/migration
+    schemas:
+      - identity_fleet
+    default-schema: identity_fleet
+    baseline-on-migrate: true
+
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8080/fake/issuer}
+          jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:8080/fake/certs}
+          # Quand renseigné, les jetons sont aussi validés contre cette audience
+          # (sinon : n'importe quel jeton valide de l'issuer serait accepté).
+          audiences: ${KEYCLOAK_AUDIENCE:}
+
+security:
+  oauth2:
+    enabled: ${KEYCLOAK_ENABLED:false}
+
+server:
+  port: ${SERVER_PORT:8081}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: always
+  health:
+    rabbit:
+      enabled: ${RABBITMQ_HEALTH_ENABLED:false}
+    db:
+      enabled: ${DB_HEALTH_ENABLED:false}
+
+springdoc:
+  api-docs:
+    enabled: ${OPENAPI_ENABLED:true}
+  swagger-ui:
+    enabled: ${OPENAPI_ENABLED:true}

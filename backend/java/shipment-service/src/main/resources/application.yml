@@ -1,0 +1,87 @@
+spring:
+  application:
+    name: shipment-service
+
+  # Profils disponibles :
+  #   local    -> H2 embarqué, pas d'infrastructure externe requise
+  #   supabase -> PostgreSQL via DATASOURCE_URL (Supabase)
+
+  datasource:
+    url: ${DATASOURCE_URL:}
+    username: ${DATASOURCE_USERNAME:}
+    password: ${DATASOURCE_PASSWORD:}
+    driver-class-name: ${DATASOURCE_DRIVER_CLASS_NAME:org.postgresql.Driver}
+
+  jpa:
+    hibernate:
+      ddl-auto: none
+    show-sql: false
+    properties:
+      hibernate:
+        format_sql: false
+
+  flyway:
+    enabled: ${FLYWAY_ENABLED:false}
+    locations: classpath:db/migration
+    schemas:
+      - shipment
+    default-schema: shipment
+    baseline-on-migrate: true
+
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8080/fake/issuer}
+          jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:8080/fake/certs}
+          # Quand renseigné, les jetons sont aussi validés contre cette audience
+          # (sinon : n'importe quel jeton valide de l'issuer serait accepté).
+          audiences: ${KEYCLOAK_AUDIENCE:}
+
+security:
+  oauth2:
+    enabled: ${KEYCLOAK_ENABLED:false}
+
+# Réserve la flotte (chauffeur + véhicule) auprès de Identity & Fleet à l'acceptation d'une offre.
+# Par défaut désactivé : un client no-op est utilisé, le service reste démarable/testable hors-ligne.
+logitrack:
+  fleet:
+    reservation:
+      enabled: ${FLEET_RESERVATION_ENABLED:false}
+      base-url: ${FLEET_RESERVATION_BASE_URL:http://localhost:8081}
+
+# Event publisher (outbox → RabbitMQ)
+event:
+  publisher:
+    exchange: ${EVENT_PUBLISHER_EXCHANGE:logitrack.events}
+    batch-size: ${EVENT_PUBLISHER_BATCH_SIZE:100}
+    poll-interval-ms: ${EVENT_PUBLISHER_POLL_INTERVAL_MS:5000}
+
+server:
+  port: ${SERVER_PORT:8082}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: always
+  health:
+    rabbit:
+      enabled: ${RABBITMQ_HEALTH_ENABLED:false}
+    db:
+      enabled: ${DB_HEALTH_ENABLED:false}
+
+springdoc:
+  api-docs:
+    enabled: ${OPENAPI_ENABLED:true}
+  swagger-ui:
+    enabled: ${OPENAPI_ENABLED:true}

@@ -1,0 +1,16 @@
+spring:
+  # Profil LOCAL : H2 embarqué, aucune infrastructure externe requise.
+  datasource:
+    url: jdbc:h2:mem:logitrack;DB_CLOSE_DELAY=-1;MODE=PostgreSQL
+    username: sa
+    password:
+    driver-class-name: org.h2.Driver
+  jpa:
+    database-platform: org.hibernate.dialect.H2Dialect
+  flyway:
+    enabled: ${FLYWAY_ENABLED:true}
+
+management:
+  health:
+    db:
+      enabled: true
