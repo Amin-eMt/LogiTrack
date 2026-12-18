@@ -175,4 +175,3 @@ if ($fleetApi.clientId -notin @($fleetClaims.aud)) { throw 'Fleet client token l
     IdentityFleetServiceClientSecret = $fleetSecret
 } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $PSScriptRoot 'java-services.local.json') -Encoding UTF8
 Write-Output 'Demo Keycloak clients ready. Tracking, Shipment and Fleet tokens verified; secrets saved only in ignored local files.'
-
