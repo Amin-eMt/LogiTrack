@@ -1,6 +1,6 @@
 # Notifications dans l'application — proposition v1
 
-**Statut : à valider par Amine et Marouane.** Ce document ne constitue pas encore un contrat REST ou événementiel. Aucune table ni route métier n'est créée par cette proposition.
+**Statut : à valider par Amine et Marouane.** Le [contrat OpenAPI proposé](../../contracts/openapi/notification-v1.proposed.yaml) précise les routes pour la revue ; il n'est pas encore validé ni implémenté. Aucun contrat événementiel, table ou route métier n'est créé par cette proposition.
 
 ## Objectif et périmètre proposé
 
@@ -24,7 +24,7 @@ Le service Notifications posséderait ses propres enregistrements dans le schém
 
 | Opération | Comportement proposé |
 |---|---|
-| `GET /api/notifications` | Retourne uniquement les notifications du `sub` du jeton, les plus récentes d'abord. Pagination obligatoire ; format et taille à convenir. |
+| `GET /api/notifications` | Retourne uniquement les notifications du `sub` du jeton, les plus récentes d'abord. Proposition : `limit` entre 1 et 100 (20 par défaut), curseur opaque et réponse `{items, nextCursor}`. |
 | `PUT /api/notifications/{id}/read` | Marque comme lue une notification appartenant au `sub` du jeton. Répéter l'appel ne modifie pas `readAt`. Réponse proposée : `204`. |
 
 Les deux routes exigeraient un jeton Keycloak valide destiné à l'API .NET. Le destinataire ne serait jamais fourni par le client dans l'URL ou le corps de la requête. Pour un identifiant absent ou appartenant à une autre personne, la réponse proposée est `404`, afin de ne pas révéler l'existence de la notification. Une requête sans jeton reçoit `401`.
