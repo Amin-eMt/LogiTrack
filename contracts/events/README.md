@@ -105,14 +105,70 @@ recommandé pour filtrer par type sans multiplier les queues de routing).
 > `reservationId` = l'id renvoyé par Identity & Fleet lors de la réservation (pour que Tracking/Fleet puissent
 > le libérer en cas d'annulation).
 
-## 4. Transitions d'état (rappel)
+## 4. Événements produits par Tracking (3)
+> **À valider avec Amine** — propositions de payload basées sur le domaine.
+
+### 4.1 `TransportStarted`
+- **Quand** : le chauffeur démarre la mission (via l'app mobile), l'expédition passe `IN_TRANSIT`.
+- **Corélation** : l'id de l'expédition.
+- **Consommateurs** : Shipment (maj état), Notification.
+
+`payload` :
+```json
+{
+  "shipmentId": "5c3b…",
+  "startedAt": "2026-12-18T08:15:00Z",
+  "driverUserId": "kc-driver-1",
+  "vehiclePlate": "AA-456-ZZ",
+  "originGps": { "lat": 35.7595, "lon": -5.8340 }
+}
+```
+
+### 4.2 `IncidentReported`
+- **Quand** : le chauffeur signale un incident (panne, retard, marchandise endommagée, etc.).
+- **Corélation** : l'id de l'expédition.
+- **Consommateurs** : Shipment, Notification.
+
+`payload` :
+```json
+{
+  "shipmentId": "5c3b…",
+  "incidentId": "a1b2…",
+  "type": "BREAKDOWN",           // BREAKDOWN | DELAY | DAMAGED_GOODS | ACCIDENT | OTHER
+  "description": "Panne moteur sur A3, dépanneuse en route",
+  "reportedAt": "2026-12-18T10:30:00Z",
+  "reportedByDriverUserId": "kc-driver-1",
+  "gpsPosition": { "lat": 34.0209, "lon": -6.8416 },
+  "severity": "HIGH"             // LOW | MEDIUM | HIGH | CRITICAL
+}
+```
+
+### 4.3 `DeliveryConfirmed`
+- **Quand** : la livraison est confirmée par QR token (chauffeur ou destinataire scanne).
+- **Corélation** : l'id de l'expédition.
+- **Consommateurs** : Shipment (passe `DELIVERED`), Notification.
+
+`payload` :
+```json
+{
+  "shipmentId": "5c3b…",
+  "deliveryProofId": "d3f4…",
+  "confirmedAt": "2026-12-18T14:45:00Z",
+  "confirmedBy": "RECIPIENT",        // DRIVER | RECIPIENT
+  "gpsPosition": { "lat": 33.5731, "lon": -7.5898 },
+  "qrToken": "sha256:abc123…",       // hash du token QR utilisé (pas le token brut)
+  "signatureBase64": "..."           // optionnel : signature du destinataire
+}
+```
+
+## 5. Transitions d'état (rappel)
 - `ShipmentRequest` : `OPEN` → `ACCEPTED` (une offre acceptée) ; `OPEN` → `CANCELLED`.
 - `Offer` : `PENDING` → `ACCEPTED` ou `REJECTED`.
 - `Shipment` : `ASSIGNED` → `IN_TRANSIT` (Tracking) → `DELIVERED` (Tracking) ; `CANCELLED`.
   Shipment n'émet pas `IN_TRANSIT`/`DELIVERED` : ce sont les retours `TransportStarted` / `DeliveryConfirmed`
   de Tracking (à conventionner avec Amine) qui font avancer cet état.
 
-## 5. Décisions ouvertes (à trancher avec Amine)
+## 6. Décisions ouvertes (à trancher avec Amine)
 1. **Nommage** des `eventType` et des routed keys (c'est une proposition, pas encore canonique).
 2. **Publication fiable** : passage à un **outbox transactionnel** (l'événement est écrit dans la BDD de Shipment
    puis republié) pour garantir « pas d'événement sans l'opération, et l'inverse » — ou on reste sur publication
