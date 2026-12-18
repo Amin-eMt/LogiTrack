@@ -21,13 +21,21 @@ import org.springframework.security.web.SecurityFilterChain;
  * <p>
  * Two mutually exclusive filter chains selected via {@code security.oauth2.enabled}:
  * <ul>
- *   <li>{@code true}  — OAuth2 Resource Server (Keycloak JWT required).
- *       The {@link JwtDecoder} is provided by Spring Boot auto-configuration
- *       from {@code spring.security.oauth2.resourceserver.jwt.issuer-uri} /
- *       {@code jwk-set-uri}.</li>
+ *   <li>{@code true}  — OAuth2 Resource Server (Keycloak JWT required). The
+ *       {@link org.springframework.security.oauth2.jwt.JwtDecoder} is provided
+ *       by Spring Boot auto-configuration from {@code spring.security.oauth2.resourceserver.jwt}
+ *       (issuer-uri / jwk-set-uri), validating the signature and the issuer; when
+ *       {@code spring.security.oauth2.resourceserver.jwt.audience-list} is set it
+ *       also validates the audience.</li>
  *   <li>{@code false} / absent — permissive fallback: every request allowed,
  *       so the service starts and is testable without Keycloak.</li>
  * </ul>
+ *
+ * <p>Open decision (with the other developer + Keycloak realm): role-based
+ * authorization. Until it is agreed, the secured chain requires a valid
+ * (optionally audience-checked) token but does not restrict who may mutate the
+ * fleet. This also governs the internal Shipment -> Fleet reservation call,
+ * which will need a service account / role.
  */
 @Configuration
 @EnableWebSecurity
@@ -47,13 +55,13 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 // Health and OpenAPI accessible without authentication (dev)
                 .requestMatchers("/actuator/health", "/actuator/info", "/v3/api-docs/**", "/swagger-ui/**").permitAll()
-                // The rest requires a valid JWT
+                // The rest requires a valid JWT (signature + issuer, and audience when configured).
                 .anyRequest().authenticated()
             )
             .oauth2ResourceServer(oauth2 -> oauth2
                 .jwt(jwt -> jwt
-                    // Authentication via Keycloak JWT (signature + issuer validation).
-                    // The JwtDecoder bean comes from Spring Boot auto-configuration.
+                    // Authentication via Keycloak JWT. The JwtDecoder bean comes from
+                    // Spring Boot auto-configuration (issuer-uri / jwk-set-uri / audience-list).
                     .jwtAuthenticationConverter(jwtAuthenticationConverter())
                 )
             );

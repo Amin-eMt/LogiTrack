@@ -20,6 +20,14 @@ import org.springframework.security.web.SecurityFilterChain;
 @EnableWebSecurity
 public class SecurityConfig {
 
+    /**
+     * Secured chain (Keycloak present): every endpoint except health/OpenAPI requires a
+     * valid JWT. The JwtDecoder comes from Spring Boot auto-configuration
+     * (issuer-uri / jwk-set-uri); when {@code spring.security.oauth2.resourceserver.jwt.audience-list}
+     * is set, the token's audience is validated too — closing the "any valid token from
+     * any realm is accepted" gap. Role-based authorization remains an open decision to
+     * agree with the other developer + Keycloak realm.
+     */
     @Bean
     @ConditionalOnProperty(prefix = "security.oauth2", name = "enabled", havingValue = "true")
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
