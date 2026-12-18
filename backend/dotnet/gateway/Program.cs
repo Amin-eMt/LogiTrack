@@ -9,8 +9,11 @@ if (builder.Environment.IsDevelopment())
 }
 builder.Services.AddReverseProxy()
     .LoadFromConfig(builder.Configuration.GetSection("ReverseProxy"));
+builder.Services.AddProblemDetails();
 
 var app = builder.Build();
+app.UseExceptionHandler();
+app.UseStatusCodePages();
 if (app.Environment.IsDevelopment()) app.UseCors("local-web");
 app.UseAuthentication();
 app.UseAuthorization();
