@@ -42,4 +42,14 @@ Le script crée des comptes client, transporteur et chauffeur temporaires dans K
 
 Pour inclure le démarrage de mission, lancer aussi Tracking .NET depuis la branche de la PR #11, puis exécuter `./scripts/smoke-actor-assignment.ps1` sans `-SkipTracking`. Le chauffeur affecté doit recevoir `204` sur `/api/tracking/{shipmentId}/start`.
 
+## Vérification via YARP
+
+Avec la gateway de la PR #7 sur `http://localhost:5000`, Tracking de la PR #11 sur `http://localhost:5095` et les deux services Java de la PR #15, lancer depuis la branche Java. Les créations de profils Fleet pour le test utilisent son port direct `8081` ; les appels métier Shipment et Tracking passent par YARP :
+
+```powershell
+./scripts/smoke-actor-assignment.ps1 -ShipmentUrl 'http://localhost:5000' -TrackingUrl 'http://localhost:5000'
+```
+
+Vérifié le 20 décembre 2026 avec les têtes #7 `7978a7a`, #11 `0ba42d3` et #15 `6e38ab2` : six refus `403`, puis demande, offre, réservation Fleet et démarrage de mission `204` via YARP. Ces branches sont encore séparées ; le test assemble leurs binaires localement et n'établit pas leur fusion dans `develop`.
+
 Ce test vérifie le lien REST. La publication effective des événements de l'outbox attend un broker RabbitMQ et ses bindings.
