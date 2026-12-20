@@ -22,10 +22,16 @@ import java.util.UUID;
 
 import org.springframework.stereotype.Service;
 import org.springframework.security.access.AccessDeniedException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Service
 public class ShipmentAssignmentService {
+
+    private static final Logger log = LoggerFactory.getLogger(ShipmentAssignmentService.class);
 
     private final OfferRepository offerRepository;
     private final ShipmentRequestRepository requestRepository;
@@ -112,7 +118,22 @@ public class ShipmentAssignmentService {
         // Si la réservation échoue (conflit, ressource introuvable, service injoignable),
         // l'exception FleetReservationException propage le rollback de toute la
         // transaction : offre, demande et expédition reviennent à leur état antérieur.
-        UUID reservationId = fleetReservationClient.reserve(shipment.getId(), dto.getDriverUserId(), dto.getVehiclePlate());
+        UUID shipmentId = shipment.getId();
+        UUID reservationId = fleetReservationClient.reserve(shipmentId, dto.getDriverUserId(), dto.getVehiclePlate());
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCompletion(int status) {
+                if (status == STATUS_ROLLED_BACK) {
+                    try {
+                        fleetReservationClient.release(shipmentId);
+                    } catch (RuntimeException ex) {
+                        log.error("Fleet reservation release failed after Shipment rollback for {}", shipmentId, ex);
+                    }
+                } else if (status == STATUS_UNKNOWN) {
+                    log.error("Shipment transaction outcome is unknown for reservation of {}; reconcile with Fleet", shipmentId);
+                }
+            }
+        });
 
         // Event: ShipmentAssigned (with reservationId from Fleet response)
         eventPublisher.publish(
