@@ -21,6 +21,7 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -46,6 +47,11 @@ public class ShipmentAssignmentService {
 
     @Transactional
     public ShipmentDto acceptOffer(AcceptOfferDto dto) {
+        return acceptOffer(dto, null);
+    }
+
+    @Transactional
+    public ShipmentDto acceptOffer(AcceptOfferDto dto, String clientSubject) {
         UUID offerId = UUID.fromString(dto.getOfferId());
 
         Offer offer = offerRepository.findById(offerId)
@@ -57,6 +63,9 @@ public class ShipmentAssignmentService {
 
         ShipmentRequest request = requestRepository.findByIdForUpdate(offer.getRequest().getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Shipment request not found"));
+        if (clientSubject != null && !clientSubject.equals(request.getClientUserId())) {
+            throw new AccessDeniedException("Only the request owner may accept an offer.");
+        }
         if (request.getStatus() != ShipmentRequest.Status.OPEN) {
             throw new ResourceConflictException("Request is no longer open: " + request.getId());
         }

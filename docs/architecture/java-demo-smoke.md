@@ -38,6 +38,8 @@ Depuis la racine du dépôt dans un troisième terminal :
 ./scripts/smoke-java-assignment.ps1
 ```
 
-Le script crée des données jetables dans H2, puis vérifie : demande → offre → acceptation → réservation du chauffeur et du véhicule → lecture interne de l'affectation. Shipment obtient automatiquement un jeton `client_credentials` destiné à Fleet. Le script utilise un jeton de service Tracking pour les appels de test vers Shipment ; les rôles utilisateur des routes publiques restent à préciser avant une démonstration avec de vrais comptes client et transporteur.
+Le script crée des comptes client, transporteur et chauffeur temporaires dans Keycloak et des données jetables dans H2. Il vérifie six refus d'accès (mauvais rôle ou mauvais `sub`), puis demande → offre → acceptation → réservation du chauffeur et du véhicule. Shipment obtient automatiquement un jeton `client_credentials` destiné à Fleet. Les comptes temporaires sont supprimés à la fin, même en cas d'échec du scénario.
+
+Pour inclure le démarrage de mission, lancer aussi Tracking .NET depuis la branche de la PR #11, puis exécuter `./scripts/smoke-actor-assignment.ps1` sans `-SkipTracking`. Le chauffeur affecté doit recevoir `204` sur `/api/tracking/{shipmentId}/start`.
 
 Ce test vérifie le lien REST. La publication effective des événements de l'outbox attend un broker RabbitMQ et ses bindings.
