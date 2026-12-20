@@ -31,11 +31,9 @@ import org.springframework.security.web.SecurityFilterChain;
  *       so the service starts and is testable without Keycloak.</li>
  * </ul>
  *
- * <p>Open decision (with the other developer + Keycloak realm): role-based
- * authorization. Until it is agreed, the secured chain requires a valid
- * (optionally audience-checked) token but does not restrict who may mutate the
- * fleet. This also governs the internal Shipment -> Fleet reservation call,
- * which will need a service account / role.
+ * <p>Reservation endpoints are internal service operations and require the
+ * tracking-service realm role. Other fleet endpoints still require a valid JWT;
+ * their resource-level authorization is handled separately.
  */
 @Configuration
 @EnableWebSecurity
@@ -55,6 +53,7 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 // Health and OpenAPI accessible without authentication (dev)
                 .requestMatchers("/actuator/health", "/actuator/info", "/v3/api-docs/**", "/swagger-ui/**").permitAll()
+                .requestMatchers("/api/reservations", "/api/reservations/**").hasRole("TRACKING-SERVICE")
                 // The rest requires a valid JWT (signature + issuer, and audience when configured).
                 .anyRequest().authenticated()
             )
