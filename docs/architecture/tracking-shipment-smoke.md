@@ -2,6 +2,8 @@
 
 Ce test vérifie l'authentification de bout en bout avec **Keycloak local**, **Tracking .NET** et **Shipment Java**. Il utilise H2 en mémoire pour Shipment : aucune donnée Supabase n'est modifiée. Il ne crée pas d'expédition ; un chauffeur valide doit donc recevoir `404` pour un identifiant aléatoire.
 
+Vérifié le 20 décembre 2026 avec Tracking `fb7a133` (PR #11) et Shipment `3c91685` (PR #15) : `401` sans jeton, `403` sans rôle chauffeur, puis `404` pour une expédition absente. Ce résultat valide l'appel interne, pas le démarrage d'une mission réelle.
+
 ## 1. Keycloak
 
 Depuis la racine du dépôt Tracking, démarrer Keycloak et préparer le compte de service. Le fichier `infrastructure/keycloak/.env` doit déjà contenir les mots de passe locaux.
@@ -13,7 +15,7 @@ docker compose --env-file infrastructure/keycloak/.env up -d
 
 ## 2. Shipment Java
 
-Dans un terminal placé dans `backend/java/shipment-service` de la branche Java de Marouane (PR #5), utiliser le profil `local,integration`. Avec la version testée `175b6b2`, le profil H2 local doit recevoir explicitement les paramètres de schéma présents dans les tests Java :
+Construire Shipment depuis la branche de la PR #15, puis utiliser le profil `local,integration`. La branche Tracking de la PR #11 ne contient pas encore les sources Java intégrées :
 
 ```powershell
 $env:SPRING_PROFILES_ACTIVE = 'local,integration'
@@ -21,6 +23,7 @@ $env:KEYCLOAK_ISSUER_URI = 'http://localhost:8180/realms/logitrack'
 $env:KEYCLOAK_JWK_SET_URI = 'http://localhost:8180/realms/logitrack/protocol/openid-connect/certs'
 $env:KEYCLOAK_AUDIENCE = 'logitrack-shipment-api'
 $env:LOGITRACK_FLEET_RESERVATION_ENABLED = 'false'
+$env:FLEET_RESERVATION_BASE_URL = 'http://localhost:8081'
 $env:SPRING_DATASOURCE_URL = 'jdbc:h2:mem:logitrack;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE;MODE=PostgreSQL;INIT=CREATE SCHEMA IF NOT EXISTS shipment'
 $env:SPRING_FLYWAY_ENABLED = 'true'
 $env:SPRING_JPA_HIBERNATE_DDL_AUTO = 'none'
