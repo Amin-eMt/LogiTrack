@@ -5,6 +5,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Net.Http
 $baseUrl = $GatewayBaseUrl.TrimEnd('/')
 $checks = @(
     @{ Path = '/health'; Expected = 200 },
