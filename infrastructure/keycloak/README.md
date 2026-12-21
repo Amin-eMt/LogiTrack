@@ -25,7 +25,19 @@ Pour arrêter les conteneurs tout en conservant les données, utiliser la comman
 docker compose --env-file infrastructure/keycloak/.env down
 ```
 
-Le realm `logitrack` est importé au premier démarrage avec les rôles `client`, `carrier`, `driver` et `admin`, le client API et les deux clients publics. Keycloak ignore l’import si le realm existe déjà. Pour une instance existante, ajouter les éléments manquants dans la console d’administration.
+Le realm `logitrack` est importé au premier démarrage. Il contient les rôles `client`, `carrier`, `driver`, `admin`, `transporteur`, `chauffeur` et `tracking-service`. `transporteur` inclut le rôle technique `carrier` ; `chauffeur` inclut `driver`, attendu par les routes .NET. Il contient aussi les clients publics web/mobile, les audiences API .NET/Shipment/Fleet et les clients de service Tracking/Shipment/Fleet. Keycloak ignore l’import si le realm existe déjà.
+
+Après le premier démarrage **et après chaque ajout à un realm existant**, appliquer la configuration de démonstration :
+
+```powershell
+./infrastructure/keycloak/Configure-DemoClients.ps1
+```
+
+Cette commande est rejouable. Elle crée les rôles, clients et audiences manquants, attribue `tracking-service` aux comptes de service Tracking et Shipment, puis demande de vrais jetons `client_credentials` pour contrôler leurs audiences et rôles. Elle écrit les secrets dans `tracking-service.local.json` et `java-services.local.json` dans ce dossier ; ces fichiers sont ignorés par Git et ne doivent pas être envoyés à Marouane. Chaque développeur exécute la commande sur son Keycloak local avec ses propres secrets.
+
+Le client Tracking demande un jeton destiné à `logitrack-shipment-api`. Le client Shipment demande un jeton destiné à `logitrack-identity-fleet-api`. Les clients web et mobile reçoivent les audiences des trois API lorsqu'un utilisateur se connecte. Les API doivent aussi vérifier le jeton et les autorisations de la requête ; une audience seule n'accorde pas un droit métier.
+
+**État du lien Shipment → Fleet :** Keycloak peut émettre le jeton de service Shipment, mais le `HttpFleetReservationClient` Java actuel ne l'ajoute pas encore à son appel HTTP. De plus, la création d'une réservation utilise `POST /api/reservations/by-resource` ; `GET` n'existe pas pour ce chemin. Il faut résoudre ce point avant la démonstration protégée de bout en bout.
 
 Voir [le guide de connexion des applications](../../docs/architecture/keycloak-frontend-login.md) pour démarrer Angular et Flutter.
 
