@@ -4,6 +4,7 @@ using LogiTrack.TrackingDelivery.Tracking;
 var builder = WebApplication.CreateBuilder(args);
 builder.AddKeycloakAuthentication();
 builder.Services.AddControllers();
+builder.Services.AddProblemDetails();
 builder.Services.AddSignalR();
 builder.Services.AddHttpClient<IShipmentAssignmentClient, ShipmentAssignmentClient>(client =>
     client.Timeout = TimeSpan.FromSeconds(5));
@@ -11,6 +12,8 @@ builder.Services.AddSingleton<InMemoryMissionStore>();
 builder.Services.AddScoped<MissionStartService>();
 
 var app = builder.Build();
+app.UseExceptionHandler();
+app.UseStatusCodePages();
 app.UseAuthentication();
 app.UseAuthorization();
 
