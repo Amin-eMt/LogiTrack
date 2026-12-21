@@ -94,7 +94,11 @@ dotnet run --project backend/dotnet/gateway/Gateway.csproj --launch-profile http
 
 Les adresses locales sont `http://localhost:5000/health`, `http://localhost:5000/health/tracking` et `http://localhost:5000/health/notifications`. Les deux dernières passent par YARP vers les services correspondants.
 
-Les routes et destinations sont définies dans `backend/dotnet/gateway/appsettings.json`. Les adresses `localhost` conviennent au lancement local. En conteneurs, configurer les destinations avec les noms des services Docker. Les routes API configurées exigent un jeton valide.
+Les routes et destinations sont définies dans `backend/dotnet/gateway/appsettings.json`. Shipment et Identity & Fleet utilisent les noms de services Docker dans cette configuration ; `appsettings.Development.json` les remplace par `localhost:8082` et `localhost:8081` pour le lancement local. Les routes API configurées exigent un jeton valide.
+
+Lorsque les services Java sont démarrés sur leurs ports locaux `8081` (Identity & Fleet) et `8082` (Shipment), la passerelle expose aussi `/health/identity-fleet`, `/health/shipment`, `/api/shipments/...` et `/api/reservations/...`. La route `/internal/shipments/...` demande un jeton Keycloak avec l'audience `logitrack-shipment-api` et le rôle de realm `tracking-service` ; la passerelle utilise pour elle une validation JWT séparée. Les services Java valident aussi le jeton reçu. Pour un appel authentifié à Shipment ou Fleet, le jeton doit avoir l'audience attendue par le service Java en plus de celle de la passerelle. Sans jeton, les trois nouvelles routes renvoient `401`.
+
+En conteneur ou hors `Development`, fournir `Keycloak__Authority` (URL HTTPS du realm) et `Keycloak__Audience` à la passerelle. `Keycloak:InternalShipmentAudience` vaut `logitrack-shipment-api` dans la configuration commune ; remplacer cette valeur avec `Keycloak__InternalShipmentAudience` si le client Shipment utilise une autre audience. La passerelle refuse toujours de démarrer si une valeur requise est vide.
 
 Une fois les deux services et la passerelle démarrés, vérifier le routage et le refus des requêtes sans jeton avec :
 
