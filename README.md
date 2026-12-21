@@ -100,6 +100,8 @@ Lorsque les services Java sont démarrés sur leurs ports locaux `8081` (Identit
 
 En conteneur ou hors `Development`, fournir `Keycloak__Authority` (URL HTTPS du realm) et `Keycloak__Audience` à la passerelle. `Keycloak:InternalShipmentAudience` vaut `logitrack-shipment-api` dans la configuration commune ; remplacer cette valeur avec `Keycloak__InternalShipmentAudience` si le client Shipment utilise une autre audience. La passerelle refuse toujours de démarrer si une valeur requise est vide.
 
+Le transport SignalR de suivi est accessible via `/hubs/tracking` sur la passerelle. Il exige un jeton Keycloak, aussi validé par Tracking. Pour les WebSockets du navigateur, le jeton peut être fourni dans `access_token` uniquement sur cette route. Aucun message GPS ni groupe d'expédition n'est encore exposé ; leur contrat et leurs droits d'accès restent à valider.
+
 Une fois les deux services et la passerelle démarrés, vérifier le routage et le refus des requêtes sans jeton avec :
 
 ```powershell
