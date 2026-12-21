@@ -28,3 +28,22 @@ docker compose --env-file infrastructure/keycloak/.env down
 Le realm `logitrack` est importé au premier démarrage avec les rôles `client`, `carrier`, `driver` et `admin`, le client API et les deux clients publics. Keycloak ignore l’import si le realm existe déjà. Pour une instance existante, ajouter les éléments manquants dans la console d’administration.
 
 Voir [le guide de connexion des applications](../../docs/architecture/keycloak-frontend-login.md) pour démarrer Angular et Flutter.
+
+## Compte de service Tracking vers Shipment
+
+Après le démarrage de Keycloak, cette commande configure le client API `logitrack-shipment-api`, le client confidentiel `logitrack-tracking-service`, son rôle de realm `tracking-service` et l'audience Shipment. Elle fonctionne aussi si le realm existe déjà. Elle demande un jeton `client_credentials` et vérifie son audience et son rôle.
+
+```powershell
+./infrastructure/keycloak/Configure-TrackingService.ps1
+```
+
+Le secret est enregistré dans `infrastructure/keycloak/tracking-service.local.json`, ignoré par Git. Pour lancer Tracking dans le même terminal PowerShell :
+
+```powershell
+$trackingCredentials = Get-Content infrastructure/keycloak/tracking-service.local.json | ConvertFrom-Json
+$env:Shipment__ClientId = $trackingCredentials.Shipment__ClientId
+$env:Shipment__ClientSecret = $trackingCredentials.Shipment__ClientSecret
+dotnet run --project backend/dotnet/tracking-delivery-service
+```
+
+Chaque développeur exécute la commande sur son propre Keycloak local. Ne partagez pas le fichier `tracking-service.local.json`. Le test du flux complet attend encore un Shipment Java opérationnel et un jeton de chauffeur valide.
