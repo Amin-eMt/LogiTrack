@@ -6,7 +6,7 @@
 #   - Shipment           :  backend/java/shipment-service       (port 8082)
 #
 # À trancher ensemble (voir la liste « Décisions ouvertes » en fin de fichier) :
-#   * rôles/autorisation par participant (actuellement : un jeton valide suffit),
+#   * autorisation des lectures et des autres opérations Fleet encore à préciser,
 #   * appuis YARP (ces routes /api/** seront préfixées par la passerelle),
 #   * conventions finales de DTO, pagination et format d'erreur.
 openapi: 3.0.3
@@ -329,7 +329,7 @@ paths:
       tags: [Réservations]
       operationId: reserve
       summary: Réserve chauffeur + véhicule par identifiants internes (UUID)
-      description: Contrat interne ; le service Shipment utilise plutôt /by-resource.
+      description: Réservé aux comptes de service avec le rôle realm tracking-service ; Shipment utilise plutôt /by-resource.
       requestBody:
         required: true
         content:
@@ -340,9 +340,11 @@ paths:
         '400': { $ref: '#/components/responses/ValidationError' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '403': { description: Rôle tracking-service requis }
     get:
       tags: [Réservations]
       operationId: listReservationsByShipment
+      description: Rôle realm tracking-service requis.
       parameters:
         - name: shipmentId
           in: query
@@ -361,7 +363,7 @@ paths:
       tags: [Réservations]
       operationId: reserveByResource
       summary: Réserve par identifiants métier (chauffeur par utilisateur, véhicule par immatriculation)
-      description: C'est le contrat appelé par le service Shipment à l'acceptation d'une offre.
+      description: Contrat appelé par Shipment à l'acceptation d'une offre ; rôle realm tracking-service requis.
       requestBody:
         required: true
         content:
@@ -372,19 +374,23 @@ paths:
         '400': { $ref: '#/components/responses/ValidationError' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '403': { description: Rôle tracking-service requis }
   /api/reservations/{shipmentId}:
     get:
       tags: [Réservations]
       operationId: getActiveReservation
       summary: Réservation active de l'expédition
+      description: Rôle realm tracking-service requis.
       parameters: [ { $ref: '#/components/parameters/ShipmentId' } ]
       responses:
         '200': { $ref: '#/components/responses/Reservation' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /api/reservations/{shipmentId}/release:
     post:
       tags: [Réservations]
       operationId: releaseReservation
       summary: Libère la réservation de l'expédition
+      description: Rôle realm tracking-service requis.
       parameters: [ { $ref: '#/components/parameters/ShipmentId' } ]
       responses:
         '204': { description: Réservation libérée }
@@ -408,6 +414,7 @@ paths:
       tags: [Demandes]
       operationId: createRequest
       summary: Crée une demande de transport (statut OPEN)
+      description: Rôle client requis ; clientUserId doit être égal au sub du jeton Keycloak.
       requestBody:
         required: true
         content:
@@ -416,6 +423,7 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/ShipmentRequest' }
         '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { description: Rôle client absent ou clientUserId différent du sub du jeton }
   /api/shipments/requests/{id}:
     get:
       tags: [Demandes]
@@ -442,6 +450,7 @@ paths:
       tags: [Offres]
       operationId: createOffer
       summary: Dépose une offre sur une demande (statut PENDING)
+      description: Rôle carrier ou transporteur requis ; carrierUserId doit être égal au sub du jeton Keycloak.
       parameters: [ { $ref: '#/components/parameters/RequestPathId' } ]
       requestBody:
         required: true
@@ -452,6 +461,7 @@ paths:
         '200': { $ref: '#/components/responses/Offer' }
         '400': { $ref: '#/components/responses/ValidationError' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '403': { description: Rôle transporteur absent ou carrierUserId différent du sub du jeton }
   /api/shipments/requests/{requestId}/offers/{offerId}:
     get:
       tags: [Offres]
@@ -472,6 +482,7 @@ paths:
         Accepte une offre : demande → ACCEPTED, création d'une expédition ASSIGNED,
         et réservation flotte (chauffeur + véhicule) auprès d'Identity & Fleet.
         Si la réservation échoue, toute l'opération est annulée (rollback transactionnel).
+      description: Rôle client requis ; seul le client propriétaire de la demande peut accepter l'offre.
       parameters: [ { $ref: '#/components/parameters/OfferPathId' } ]
       requestBody:
         required: true
@@ -482,6 +493,7 @@ paths:
         '200': { $ref: '#/components/responses/Shipment' }
         '400': { $ref: '#/components/responses/ValidationError' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '403': { description: Rôle client absent ou demande appartenant à un autre client }
         '409':
           $ref: '#/components/responses/Conflict'
           description: Offre déjà acceptée, demande non ouverte, ou double expédition.
@@ -808,9 +820,9 @@ components:
 
 # ---------------------------------------------------------------------------
 # Décisions ouvertes (à valider avec Amine avant de figer ce contrat)
-#   1. Autorisation : remplacer anyRequest().authenticated() par des règles par
-#      rôle/participant ; définir le compte de service pour l'appel interne
-#      Shipment -> Identity & Fleet (/api/reservations/by-resource).
+#   1. Autorisation : préciser les droits de lecture Shipment et les opérations
+#      Fleet hors réservation. Les écritures Shipment et réservations Fleet ont
+#      désormais des rôles et des contrôles d'identité décrits ci-dessus.
 #   2. Passerelle YARP : préfixe /api/java/… (ou équivalent) pour les routes Java,
 #      et ajout des destinations Java dans la config de la passerelle.
 #   3. Conventions finales : DTO (les contrôleurs Fleet exposent les entités JPA

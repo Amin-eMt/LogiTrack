@@ -35,12 +35,16 @@ public class HttpFleetReservationClient implements FleetReservationClient {
     public UUID reserve(UUID shipmentId, String driverUserId, String vehiclePlate) {
         FleetReservationPayload payload = new FleetReservationPayload(shipmentId, driverUserId, vehiclePlate);
         try {
-            // Fleet renvoie la réservation créée (avec son id)
-            return restClient.post()
+            // Fleet renvoie un objet réservation dont le champ id identifie la réservation.
+            FleetReservationResponse response = restClient.post()
                     .uri(baseUrl + "/api/reservations/by-resource")
                     .body(payload)
                     .retrieve()
-                    .body(UUID.class);
+                    .body(FleetReservationResponse.class);
+            if (response == null || response.id() == null) {
+                throw new RestClientException("Fleet returned a reservation without an id.");
+            }
+            return response.id();
         } catch (HttpStatusCodeException ex) {
             throw new FleetReservationException(
                     "Réservation flotte refusée : HTTP " + ex.getStatusCode() + " (" + ex.getResponseBodyAsString() + ")", ex);
@@ -60,4 +64,6 @@ public class HttpFleetReservationClient implements FleetReservationClient {
             throw new FleetReservationException("Échec de libération de la réservation flotte : " + ex.getMessage(), ex);
         }
     }
+
+    private record FleetReservationResponse(UUID id) { }
 }
