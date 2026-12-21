@@ -5,7 +5,6 @@ import jakarta.validation.constraints.NotNull;
 
 public class AcceptOfferDto {
 
-    @NotBlank
     private String offerId;
 
     @NotBlank
