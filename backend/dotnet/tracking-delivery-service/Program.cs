@@ -9,7 +9,9 @@ builder.Services.AddSignalR();
 builder.Services.AddHttpClient<IShipmentAssignmentClient, ShipmentAssignmentClient>(client =>
     client.Timeout = TimeSpan.FromSeconds(5));
 builder.Services.AddSingleton<InMemoryMissionStore>();
+builder.Services.AddSingleton<InMemoryGpsStore>();
 builder.Services.AddScoped<MissionStartService>();
+builder.Services.AddScoped<GpsIngestionService>();
 
 var app = builder.Build();
 app.UseExceptionHandler();

@@ -8,6 +8,9 @@ public sealed class InMemoryMissionStore
 {
     private readonly ConcurrentDictionary<Guid, string> activeDrivers = new();
 
+    public string? GetActiveDriver(Guid shipmentId) =>
+        activeDrivers.TryGetValue(shipmentId, out var driverSubject) ? driverSubject : null;
+
     public MissionStartResult Start(Guid shipmentId, string driverSubject)
     {
         if (activeDrivers.TryAdd(shipmentId, driverSubject))
