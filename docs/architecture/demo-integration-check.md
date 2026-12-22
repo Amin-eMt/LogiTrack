@@ -1,6 +1,6 @@
 # Assemblage local de la démo — branche de vérification
 
-Cette branche `feature/demo-integration-check` rassemble localement les propositions des PR #7 (YARP), #6 (SignalR), #11 (démarrage de mission), #8 (types GPS), #9 (type QR), #14 (clients Keycloak), #15 (Shipment/Fleet), #17 (RabbitMQ), #18 (événements Tracking), #19 (ProblemDetails) et #20 (smoke YARP). Elle sert à vérifier leur compatibilité ; elle ne remplace ni la revue ni la fusion de chaque PR dans `develop`.
+Cette branche `feature/demo-integration-check` rassemble localement les propositions des PR #7 (YARP), #6 (SignalR), #11 (démarrage de mission), #8 (types GPS), #9 (type QR), #14 (clients Keycloak), #15 (Shipment/Fleet), #17 (RabbitMQ), #18 (événements Tracking), #19 (ProblemDetails) et #20 (smoke YARP), ainsi que le premier POST GPS de `feature/tracking-gps-ingest`. Elle sert à vérifier leur compatibilité ; elle ne remplace ni la revue ni la fusion de chaque PR dans `develop`.
 
 ## Vérifications du 20 décembre 2026
 
@@ -9,7 +9,9 @@ Cette branche `feature/demo-integration-check` rassemble localement les proposit
 - `backend/java/shipment-service/mvnw.cmd -o -q -f backend/java/shipment-service/pom.xml verify` : 16 tests, 0 échec.
 - Keycloak local, Fleet/Shipment sur H2, Tracking et YARP : `scripts/smoke-actor-assignment.ps1 -ShipmentUrl http://localhost:5000 -TrackingUrl http://localhost:5000` : six refus `403`, puis demande, offre, réservation Fleet et démarrage de mission `204` par le chauffeur affecté. Les comptes Keycloak temporaires ont été supprimés et les services arrêtés.
 
-Ce test n'utilise pas Supabase et ne prouve ni la livraison via QR, ni le flux GPS/SignalR avec positions, ni la consommation RabbitMQ par Notification. Les types GPS et QR présents ici ne sont pas encore des endpoints complets.
+Le 22 décembre 2026, après assemblage du POST GPS, le même parcours avec `-TestGps` est passé via YARP : six refus Shipment `403`, GPS avant mission `409`, démarrage par le chauffeur affecté `204`, autre chauffeur `403`, latitude invalide `400`, position valide `204`, mesure plus ancienne `409`. La solution .NET compile avec 0 avertissement et 0 erreur. Les comptes Keycloak du parcours sont temporaires.
+
+Ce test n'utilise pas Supabase et ne prouve ni la livraison via QR, ni la diffusion des positions via SignalR, ni la consommation RabbitMQ par Notification. Le POST GPS ne garde que la dernière position en mémoire ; aucun historique persistant n'est encore disponible. Le type QR n'est pas encore un endpoint complet.
 
 ## Conflits résolus localement
 

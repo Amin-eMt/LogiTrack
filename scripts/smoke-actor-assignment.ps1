@@ -3,10 +3,12 @@ param(
     [string]$FleetUrl = 'http://localhost:8081',
     [string]$ShipmentUrl = 'http://localhost:8082',
     [string]$TrackingUrl = 'http://localhost:5095',
-    [switch]$SkipTracking
+    [switch]$SkipTracking,
+    [switch]$TestGps
 )
 
 $ErrorActionPreference = 'Stop'
+if ($SkipTracking -and $TestGps) { throw 'TestGps requires Tracking.' }
 $root = Split-Path -Parent $PSScriptRoot
 $keycloakDir = Join-Path $root 'infrastructure/keycloak'
 $envFile = Join-Path $keycloakDir '.env'
@@ -113,6 +115,7 @@ try {
     $otherClient = New-Actor 'client'
     $carrier = New-Actor 'carrier'
     $driver = New-Actor 'driver'
+    if ($TestGps) { $otherDriver = New-Actor 'driver' }
     $fleetHeaders = @{ Authorization = "Bearer $(Get-ServiceToken)" }
     $plate = "ACTOR-$suffix"
     $carrierProfile = Post-Json "$FleetUrl/api/utilisateurs" @{
@@ -158,8 +161,30 @@ try {
     $reservation = Invoke-RestMethod -Uri "$FleetUrl/api/reservations/$($shipment.id)" -Headers $fleetHeaders
     if ($shipment.status -ne 'ASSIGNED' -or -not $reservation.id) { throw 'Shipment or Fleet reservation is missing.' }
     if (-not $SkipTracking) {
+        if ($TestGps) {
+            $gpsUrl = "$TrackingUrl/api/tracking/$($shipment.id)/positions"
+            $gpsTime = [DateTimeOffset]::UtcNow
+            $gpsBody = @{
+                latitude = 33.9716; longitude = -6.8498
+                measuredAtUtc = $gpsTime.ToString('o')
+            }
+            Assert-PostStatus 'GPS before mission start' $gpsUrl $gpsBody $driver.Token 409
+        }
         Assert-PostStatus 'Assigned driver starts mission' "$TrackingUrl/api/tracking/$($shipment.id)/start" @{} $driver.Token 204
-        Write-Output 'Actor smoke passed: request, offer, assignment, Fleet reservation, and mission start.'
+        if ($TestGps) {
+            Assert-PostStatus 'Other driver cannot send GPS' $gpsUrl $gpsBody $otherDriver.Token 403
+            $invalidGps = $gpsBody.Clone(); $invalidGps.latitude = 91
+            Assert-PostStatus 'Invalid GPS latitude' $gpsUrl $invalidGps $driver.Token 400
+            Assert-PostStatus 'Assigned driver sends GPS' $gpsUrl $gpsBody $driver.Token 204
+            $olderGps = $gpsBody.Clone()
+            $olderGps.measuredAtUtc = $gpsTime.AddMinutes(-1).ToString('o')
+            Assert-PostStatus 'Older GPS measurement' $gpsUrl $olderGps $driver.Token 409
+        }
+        if ($TestGps) {
+            Write-Output 'Actor smoke passed: request, offer, Fleet reservation, mission start, and GPS authorization/validation.'
+        } else {
+            Write-Output 'Actor smoke passed: request, offer, assignment, Fleet reservation, and mission start.'
+        }
     } else {
         Write-Output 'Actor smoke passed: request, offer, assignment, and Fleet reservation.'
     }
