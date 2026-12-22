@@ -1,0 +1,47 @@
+openapi: 3.0.3
+info:
+  title: LogiTrack Tracking GPS — première étape de démonstration
+  version: 0.1.0
+  description: Proposition limitée à l'envoi GPS du chauffeur pendant une mission active.
+servers:
+  - url: /
+    description: Via YARP
+security:
+  - bearerAuth: []
+paths:
+  /api/tracking/{shipmentId}/positions:
+    post:
+      operationId: recordGpsPosition
+      summary: Enregistre la dernière position GPS d'une mission active
+      description: >
+        Le jeton doit porter le rôle driver et son sub doit être celui du chauffeur
+        qui a démarré cette mission. Dans cette première étape, seule la dernière
+        position est conservée en mémoire par le processus Tracking.
+      parameters:
+        - name: shipmentId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [latitude, longitude, measuredAtUtc]
+              properties:
+                latitude: { type: number, format: double, minimum: -90, maximum: 90 }
+                longitude: { type: number, format: double, minimum: -180, maximum: 180 }
+                measuredAtUtc: { type: string, format: date-time, description: Converti en UTC à la réception }
+      responses:
+        '204': { description: Position enregistrée }
+        '400': { description: Coordonnées ou date invalides }
+        '401': { description: Jeton absent ou invalide }
+        '403': { description: Chauffeur différent de celui de la mission active ou rôle driver absent }
+        '409': { description: Mission inactive ou mesure plus ancienne que la dernière position }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
