@@ -17,9 +17,11 @@ La lecture `GET /api/tracking/{shipmentId}/current` de `feature/tracking-gps-cur
 
 Le transport `PositionUpdated` de `feature/tracking-signalr-position` a été assemblé et vérifié via YARP, Keycloak local et WebSocket avec `scripts/smoke-actor-assignment.ps1 -ShipmentUrl http://localhost:5000 -TrackingUrl http://localhost:5000 -TestGps -TestSignalR` : le chauffeur affecté a reçu le message après son POST GPS, l'autre chauffeur n'a reçu aucun événement GPS, et le parcours s'est terminé avec le code 0. La réception par le client attend encore `clientUserId` dans la réponse interne du service Shipment Java ; elle n'est pas prouvée par ce test.
 
-La première API Notifications de `feature/notification-inmemory-api` est assemblée sans conflit fonctionnel avec les autres composants .NET. La solution compile avec 0 avertissement et 0 erreur ; le smoke du magasin vérifie la séparation des comptes, la pagination et la lecture idempotente. Le service répond `401` sans jeton sur les deux nouvelles routes. Aucun événement RabbitMQ n'alimente encore ce magasin en mémoire.
+La première API Notifications de `feature/notification-inmemory-api` est assemblée sans conflit fonctionnel avec les autres composants .NET. La solution compile avec 0 avertissement et 0 erreur ; le smoke du magasin vérifie la séparation des comptes, la pagination et la lecture idempotente. Le service répond `401` sans jeton sur les deux nouvelles routes.
 
-Ce test n'utilise pas Supabase et ne prouve ni la livraison via QR, ni la diffusion des positions via SignalR, ni la consommation RabbitMQ par Notification. Le POST GPS ne garde que la dernière position en mémoire ; aucun historique persistant n'est encore disponible. Le type QR n'est pas encore un endpoint complet.
+Le 23 décembre 2026, le consommateur de `feature/notification-event-dedup` a été assemblé. Le smoke RabbitMQ a vérifié qu'une redélivrance du même `eventId` crée une seule notification. Ensuite `scripts/smoke-java-notification.ps1` a réussi le parcours réel Shipment Java (H2) → outbox/poller → RabbitMQ → consommateur .NET : la création de demande, d'offre et l'acceptation ont produit `ShipmentAssigned` et une notification pour le chauffeur. Le broker et le service Java étaient temporaires et ont été arrêtés après le test. Keycloak et Fleet étaient désactivés pour ce contrôle ciblé.
+
+Ce test n'utilise pas Supabase et ne prouve ni la livraison via QR, ni la persistance des notifications, ni l'authentification du parcours Java → RabbitMQ → .NET. Le POST GPS ne garde que la dernière position en mémoire ; aucun historique persistant n'est encore disponible. Le type QR n'est pas encore un endpoint complet. La diffusion SignalR au chauffeur a été vérifiée séparément plus haut.
 
 ## Conflits résolus localement
 
