@@ -11,6 +11,8 @@ Cette branche `feature/demo-integration-check` rassemble localement les proposit
 
 Le 22 décembre 2026, après assemblage du POST GPS, le même parcours avec `-TestGps` est passé via YARP : six refus Shipment `403`, GPS avant mission `409`, démarrage par le chauffeur affecté `204`, autre chauffeur `403`, latitude invalide `400`, position valide `204`, mesure plus ancienne `409`. La solution .NET compile avec 0 avertissement et 0 erreur. Les comptes Keycloak du parcours sont temporaires.
 
+Le 23 décembre 2026, `feature/tracking-gps-assignment-recheck` a été ajouté à cette branche. Tracking consulte désormais Shipment à chaque POST GPS avant l'écriture en mémoire ; une panne de cette vérification donne `503`. Le smoke ciblé couvre une réaffectation, une sortie de l'état `ASSIGNED` et une panne de Shipment. Le parcours HTTP local Keycloak + services Java H2 + Tracking est également repassé avec les mêmes réponses attendues. Voir `docs/architecture/tracking-gps-assignment-recheck.md` pour la limite de concurrence restante.
+
 Ce test n'utilise pas Supabase et ne prouve ni la livraison via QR, ni la diffusion des positions via SignalR, ni la consommation RabbitMQ par Notification. Le POST GPS ne garde que la dernière position en mémoire ; aucun historique persistant n'est encore disponible. Le type QR n'est pas encore un endpoint complet.
 
 ## Conflits résolus localement
