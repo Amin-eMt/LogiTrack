@@ -14,13 +14,22 @@ var measuredAt = DateTimeOffset.UtcNow;
 var measurement = new GpsMeasurement(new GpsCoordinates(33.9716, -6.8498), measuredAt);
 
 Assert(missions.Start(shipmentId, driver) == MissionStartResult.Started, "mission start");
+Assert((await gps.GetCurrentAsync(shipmentId, driver, CancellationToken.None)).Status
+    == GpsCurrentStatus.NoPosition, "current before first GPS");
 Assert(await gps.RecordAsync(shipmentId, driver, measurement, CancellationToken.None)
     == GpsRecordResult.Recorded, "assigned driver");
+var current = await gps.GetCurrentAsync(shipmentId, driver, CancellationToken.None);
+Assert(current.Status == GpsCurrentStatus.Found && current.Position == measurement,
+    "current returns the latest GPS");
+Assert((await gps.GetCurrentAsync(shipmentId, "driver-other", CancellationToken.None)).Status
+    == GpsCurrentStatus.Forbidden, "other driver cannot read current GPS");
 
 assignmentClient.Assignment = new ShipmentAssignment(shipmentId, "driver-new", "ASSIGNED");
 Assert(await gps.RecordAsync(shipmentId, driver,
     new GpsMeasurement(measurement.Coordinates, measuredAt.AddMinutes(1)), CancellationToken.None)
     == GpsRecordResult.Forbidden, "old driver after reassignment");
+Assert((await gps.GetCurrentAsync(shipmentId, driver, CancellationToken.None)).Status
+    == GpsCurrentStatus.Forbidden, "old driver cannot read after reassignment");
 
 assignmentClient.Assignment = new ShipmentAssignment(shipmentId, driver, "CANCELLED");
 Assert(await gps.RecordAsync(shipmentId, driver,
@@ -37,6 +46,15 @@ try
 catch (ShipmentDependencyException)
 {
     Console.WriteLine("Shipment unavailable: GPS rejected");
+}
+try
+{
+    await gps.GetCurrentAsync(shipmentId, driver, CancellationToken.None);
+    throw new Exception("Unavailable Shipment must reject current GPS read.");
+}
+catch (ShipmentDependencyException)
+{
+    Console.WriteLine("Shipment unavailable: current GPS read rejected");
 }
 
 assignmentClient.Unavailable = false;
