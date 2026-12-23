@@ -64,7 +64,7 @@ La base du dépôt est publiée sur GitHub ; les branches `main` et `develop` ex
 
 ## Démarrage
 
-Les services Tracking & Delivery et Notifications ciblent .NET 10. Ils valident les jetons Keycloak sur leurs routes protégées et exposent `/health` pour la santé. Ils ne sont pas encore reliés à Supabase ou RabbitMQ.
+Les services Tracking & Delivery et Notifications ciblent .NET 10. Ils valident les jetons Keycloak sur leurs routes protégées et exposent `/health` pour la santé. Notifications peut consommer `ShipmentAssigned` depuis RabbitMQ lorsque cette option est activée ; sa configuration et ses limites sont décrites dans `docs/architecture/notification-inmemory-api.md`. Aucun des deux services n'est encore relié à Supabase.
 
 La solution `backend/dotnet/LogiTrack.DotNet.slnx` regroupe les deux services et la passerelle YARP.
 
@@ -83,6 +83,14 @@ dotnet run --project backend/dotnet/notification-service/NotificationService.csp
 ```
 
 Son profil HTTP utilise le port `5246`. Vérifier `http://localhost:5246/health` dans un second terminal.
+
+Pour vérifier l'authentification de Notifications avec Keycloak local, lancer Keycloak et Notifications, puis exécuter dans un autre terminal PowerShell :
+
+```powershell
+./backend/dotnet/notification-service/Test-NotificationAuth.ps1
+```
+
+Le script crée un client Keycloak temporaire avec l'audience `logitrack-dotnet-api`, vérifie `401` sans jeton, `200` avec un jeton valide et `403` sans rôle `driver`, puis supprime le client temporaire. Il lit le mot de passe admin dans `infrastructure/keycloak/.env` sans afficher de secret. `401` signifie que l'identité n'est pas acceptée ; `403` signifie que l'identité est acceptée mais ne possède pas l'autorisation demandée.
 
 ## Passerelle YARP
 
