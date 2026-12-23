@@ -1,0 +1,73 @@
+openapi: 3.0.3
+info:
+  title: LogiTrack Notifications — première API locale
+  version: 0.1.0
+  description: >
+    Liste et lecture des notifications du compte connecté. Cette étape conserve
+    les enregistrements en mémoire, sans consommateur RabbitMQ.
+security:
+  - bearerAuth: []
+paths:
+  /api/notifications:
+    get:
+      operationId: listMyNotifications
+      summary: Liste les notifications du sub Keycloak connecté
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
+        - name: size
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        '200':
+          description: Page du compte connecté, triée par date décroissante
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, page, size, totalItems]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Notification' }
+                  page: { type: integer }
+                  size: { type: integer }
+                  totalItems: { type: integer }
+        '400': { description: Pagination invalide }
+        '401': { description: Jeton absent ou invalide }
+        '403': { description: Jeton sans sujet sub }
+  /api/notifications/{id}/read:
+    put:
+      operationId: markMyNotificationRead
+      summary: Marque sa notification comme lue
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '204': { description: Notification lue ou déjà lue }
+        '400': { description: Identifiant invalide }
+        '401': { description: Jeton absent ou invalide }
+        '403': { description: Jeton sans sujet sub }
+        '404': { description: Notification absente ou appartenant à un autre compte }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    Notification:
+      type: object
+      required: [id, recipientUserId, type, title, body, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        recipientUserId: { type: string }
+        type: { type: string }
+        title: { type: string }
+        body: { type: string }
+        createdAt: { type: string, format: date-time }
+        readAt: { type: string, format: date-time, nullable: true }
+        sourceEventId: { type: string, format: uuid, nullable: true }

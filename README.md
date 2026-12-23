@@ -84,6 +84,14 @@ dotnet run --project backend/dotnet/notification-service/NotificationService.csp
 
 Son profil HTTP utilise le port `5246`. Vérifier `http://localhost:5246/health` dans un second terminal.
 
+Pour vérifier l'authentification de Notifications avec Keycloak local, lancer Keycloak et Notifications, puis exécuter dans un autre terminal PowerShell :
+
+```powershell
+./backend/dotnet/notification-service/Test-NotificationAuth.ps1
+```
+
+Le script crée un client Keycloak temporaire avec l'audience `logitrack-dotnet-api`, vérifie `401` sans jeton, `200` avec un jeton valide et `403` sans rôle `driver`, puis supprime le client temporaire. Il lit le mot de passe admin dans `infrastructure/keycloak/.env` sans afficher de secret. `401` signifie que l'identité n'est pas acceptée ; `403` signifie que l'identité est acceptée mais ne possède pas l'autorisation demandée.
+
 ## Passerelle YARP
 
 Avec Tracking et Notifications démarrés, lancer la passerelle dans un troisième terminal.
