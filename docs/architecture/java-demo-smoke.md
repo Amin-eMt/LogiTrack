@@ -52,4 +52,4 @@ Avec la gateway de la PR #7 sur `http://localhost:5000`, Tracking de la PR #11 s
 
 Vérifié le 20 décembre 2026 avec les têtes #7 `7978a7a`, #11 `0ba42d3` et #15 `6e38ab2` : six refus `403`, puis demande, offre, réservation Fleet et démarrage de mission `204` via YARP. Ces branches sont encore séparées ; le test assemble leurs binaires localement et n'établit pas leur fusion dans `develop`.
 
-Ce test vérifie le lien REST. La publication effective des événements de l'outbox attend un broker RabbitMQ et ses bindings.
+Ce test vérifie le lien REST. Pour vérifier aussi l'événement `ShipmentAssigned` jusqu'à Notifications .NET avec les jetons Keycloak et la réservation Fleet, lancer `./scripts/smoke-protected-notification.ps1` après avoir démarré Keycloak local. Ce second script démarre un RabbitMQ temporaire avec les bindings attendus, puis arrête les services et le broker de test à la fin.

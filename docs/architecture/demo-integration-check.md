@@ -21,7 +21,9 @@ La première API Notifications de `feature/notification-inmemory-api` est assemb
 
 Le 23 décembre 2026, le consommateur de `feature/notification-event-dedup` a été assemblé. Le smoke RabbitMQ a vérifié qu'une redélivrance du même `eventId` crée une seule notification. Ensuite `scripts/smoke-java-notification.ps1` a réussi le parcours réel Shipment Java (H2) → outbox/poller → RabbitMQ → consommateur .NET : la création de demande, d'offre et l'acceptation ont produit `ShipmentAssigned` et une notification pour le chauffeur. Le broker et le service Java étaient temporaires et ont été arrêtés après le test. Keycloak et Fleet étaient désactivés pour ce contrôle ciblé.
 
-Ce test n'utilise pas Supabase et ne prouve ni la livraison via QR, ni la persistance des notifications, ni l'authentification du parcours Java → RabbitMQ → .NET. Le POST GPS ne garde que la dernière position en mémoire ; aucun historique persistant n'est encore disponible. Le type QR n'est pas encore un endpoint complet. La diffusion SignalR au chauffeur a été vérifiée séparément plus haut.
+Le même jour, `scripts/smoke-protected-notification.ps1 -Offline` a aussi réussi le parcours protégé Keycloak → Fleet/Shipment Java → RabbitMQ → Notifications .NET. Six appels Java non autorisés ont répondu `403`, la lecture Notifications sans jeton a répondu `401`, le chauffeur affecté a reçu `ShipmentAssigned`, un autre compte a vu une liste vide et n'a pas pu marquer cette notification comme lue (`404`). Le chauffeur l'a marquée comme lue (`204`). Le script utilise un broker temporaire ; les files RabbitMQ locales habituelles sont restées vides après le test.
+
+Ces tests n'utilisent pas Supabase et ne prouvent ni la livraison via QR ni la persistance des notifications. Le POST GPS ne garde que la dernière position en mémoire ; aucun historique persistant n'est encore disponible. Le type QR n'est pas encore un endpoint complet. La diffusion SignalR au chauffeur a été vérifiée séparément plus haut.
 
 ## Conflits résolus localement
 

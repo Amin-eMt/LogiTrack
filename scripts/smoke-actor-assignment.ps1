@@ -3,9 +3,11 @@ param(
     [string]$FleetUrl = 'http://localhost:8081',
     [string]$ShipmentUrl = 'http://localhost:8082',
     [string]$TrackingUrl = 'http://localhost:5095',
+    [string]$NotificationUrl = 'http://localhost:5246',
     [switch]$SkipTracking,
     [switch]$TestGps,
-    [switch]$TestSignalR
+    [switch]$TestSignalR,
+    [switch]$TestNotification
 )
 
 $ErrorActionPreference = 'Stop'
@@ -211,6 +213,36 @@ try {
     $shipment = Post-Json $acceptUrl $acceptBody @{ Authorization = "Bearer $($client.Token)" }
     $reservation = Invoke-RestMethod -Uri "$FleetUrl/api/reservations/$($shipment.id)" -Headers $fleetHeaders
     if ($shipment.status -ne 'ASSIGNED' -or -not $reservation.id) { throw 'Shipment or Fleet reservation is missing.' }
+    if ($TestNotification) {
+        $notificationListUrl = "$NotificationUrl/api/notifications?page=0&size=20"
+        Assert-GetStatus 'Notifications require a token' $notificationListUrl '' 401 | Out-Null
+        $notification = $null
+        for ($attempt = 0; $attempt -lt 20 -and -not $notification; $attempt++) {
+            $page = Assert-GetStatus 'Assigned driver reads notifications' $notificationListUrl $driver.Token 200 | ConvertFrom-Json
+            $notification = @($page.items | Where-Object {
+                $_.type -eq 'ShipmentAssigned' -and $_.recipientUserId -eq $driver.Id
+            }) | Select-Object -First 1
+            if (-not $notification) { Start-Sleep -Seconds 1 }
+        }
+        if (-not $notification -or $page.totalItems -ne 1 -or -not $notification.sourceEventId) {
+            throw 'ShipmentAssigned notification was not delivered to the assigned driver.'
+        }
+        $otherPage = Assert-GetStatus 'Other client reads own notifications' $notificationListUrl $otherClient.Token 200 | ConvertFrom-Json
+        if ($otherPage.totalItems -ne 0) { throw 'Another account can see the driver notification.' }
+        $readUrl = "$NotificationUrl/api/notifications/$($notification.id)/read"
+        try {
+            $foreignStatus = [int](Invoke-WebRequest -Method Put -Uri $readUrl `
+                -Headers @{ Authorization = "Bearer $($otherClient.Token)" } -UseBasicParsing).StatusCode
+        } catch {
+            if (-not $_.Exception.Response) { throw }
+            $foreignStatus = [int]$_.Exception.Response.StatusCode
+        }
+        if ($foreignStatus -ne 404) { throw "Other client marked driver notification as read: $foreignStatus." }
+        $readStatus = [int](Invoke-WebRequest -Method Put -Uri $readUrl `
+            -Headers @{ Authorization = "Bearer $($driver.Token)" } -UseBasicParsing).StatusCode
+        if ($readStatus -ne 204) { throw "Assigned driver could not mark notification as read: $readStatus." }
+        Write-Output 'Notification smoke passed: driver receives ShipmentAssigned, other account is isolated, read is authorized.'
+    }
     if (-not $SkipTracking) {
         if ($TestGps) {
             $gpsUrl = "$TrackingUrl/api/tracking/$($shipment.id)/positions"
