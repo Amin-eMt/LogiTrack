@@ -28,15 +28,26 @@ public sealed class InMemoryGpsStore
     }
 }
 
-public sealed class GpsIngestionService(InMemoryMissionStore missions, InMemoryGpsStore positions)
+public sealed class GpsIngestionService(
+    InMemoryMissionStore missions, InMemoryGpsStore positions, IShipmentAssignmentClient assignments)
 {
-    public GpsRecordResult Record(Guid shipmentId, string driverSubject, GpsMeasurement measurement)
+    public async Task<GpsRecordResult> RecordAsync(
+        Guid shipmentId, string driverSubject, GpsMeasurement measurement, CancellationToken cancellationToken)
     {
         var assignedDriver = missions.GetActiveDriver(shipmentId);
         if (assignedDriver is null)
             return GpsRecordResult.MissionNotActive;
         if (!string.Equals(assignedDriver, driverSubject, StringComparison.Ordinal))
             return GpsRecordResult.Forbidden;
+
+        // Une mission en mémoire peut devenir obsolète après une réaffectation dans Shipment.
+        // Aucun GPS n'est accepté si l'affectation courante ne peut pas être confirmée.
+        var assignment = await assignments.FindAsync(shipmentId, cancellationToken);
+        if (assignment is null || assignment.Status != "ASSIGNED")
+            return GpsRecordResult.MissionNotActive;
+        if (!string.Equals(assignment.DriverUserId, driverSubject, StringComparison.Ordinal))
+            return GpsRecordResult.Forbidden;
+
         return positions.RecordLatest(shipmentId, measurement);
     }
 }

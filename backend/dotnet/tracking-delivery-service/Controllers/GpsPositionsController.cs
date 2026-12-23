@@ -24,7 +24,8 @@ public sealed class GpsPositionRequest
 public sealed class GpsPositionsController(GpsIngestionService gps) : ControllerBase
 {
     [HttpPost]
-    public IActionResult Record(Guid shipmentId, [FromBody] GpsPositionRequest request)
+    public async Task<IActionResult> Record(
+        Guid shipmentId, [FromBody] GpsPositionRequest request, CancellationToken cancellationToken)
     {
         var driverSubject = User.FindFirst("sub")?.Value;
         if (string.IsNullOrWhiteSpace(driverSubject))
@@ -43,7 +44,18 @@ public sealed class GpsPositionsController(GpsIngestionService gps) : Controller
             return ValidationProblem(ModelState);
         }
 
-        return gps.Record(shipmentId, driverSubject, measurement) switch
+        GpsRecordResult result;
+        try
+        {
+            result = await gps.RecordAsync(shipmentId, driverSubject, measurement, cancellationToken);
+        }
+        catch (ShipmentDependencyException)
+        {
+            return Problem(statusCode: StatusCodes.Status503ServiceUnavailable,
+                title: "Affectation indisponible");
+        }
+
+        return result switch
         {
             GpsRecordResult.Recorded => NoContent(),
             GpsRecordResult.MissionNotActive => Problem(
