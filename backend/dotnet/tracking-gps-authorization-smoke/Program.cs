@@ -1,5 +1,6 @@
 using LogiTrack.TrackingDelivery.Domain;
 using LogiTrack.TrackingDelivery.Tracking;
+using Microsoft.Extensions.Logging.Abstractions;
 
 var shipmentId = Guid.NewGuid();
 const string driver = "driver-original";
@@ -10,7 +11,9 @@ var assignmentClient = new MutableAssignmentClient
 {
     Assignment = new ShipmentAssignment(shipmentId, driver, "ASSIGNED", client)
 };
-var gps = new GpsIngestionService(missions, positions, assignmentClient);
+var publisher = new RecordingPublisher();
+var gps = new GpsIngestionService(missions, positions, assignmentClient, publisher,
+    NullLogger<GpsIngestionService>.Instance);
 var measuredAt = DateTimeOffset.UtcNow;
 var measurement = new GpsMeasurement(new GpsCoordinates(33.9716, -6.8498), measuredAt);
 
@@ -19,6 +22,8 @@ Assert((await gps.GetCurrentAsync(shipmentId, driver, true, false, CancellationT
     == GpsCurrentStatus.NoPosition, "current before first GPS");
 Assert(await gps.RecordAsync(shipmentId, driver, measurement, CancellationToken.None)
     == GpsRecordResult.Recorded, "assigned driver");
+Assert(publisher.Published.Count == 1 && publisher.Published[0] == (driver, client),
+    "accepted GPS targets assigned driver and owner client");
 var current = await gps.GetCurrentAsync(shipmentId, driver, true, false, CancellationToken.None);
 Assert(current.Status == GpsCurrentStatus.Found && current.Position == measurement,
     "current returns the latest GPS");
@@ -35,6 +40,7 @@ assignmentClient.Assignment = new ShipmentAssignment(shipmentId, "driver-new", "
 Assert(await gps.RecordAsync(shipmentId, driver,
     new GpsMeasurement(measurement.Coordinates, measuredAt.AddMinutes(1)), CancellationToken.None)
     == GpsRecordResult.Forbidden, "old driver after reassignment");
+Assert(publisher.Published.Count == 1, "rejected GPS is not published");
 Assert((await gps.GetCurrentAsync(shipmentId, driver, true, false, CancellationToken.None)).Status
     == GpsCurrentStatus.MissionNotActive, "old mission cannot be read after reassignment");
 Assert((await gps.GetCurrentAsync(shipmentId, client, false, true, CancellationToken.None)).Status
@@ -91,5 +97,17 @@ sealed class MutableAssignmentClient : IShipmentAssignmentClient
         if (Unavailable)
             throw new ShipmentDependencyException("Shipment unavailable in smoke test.");
         return Task.FromResult(Assignment);
+    }
+}
+
+sealed class RecordingPublisher : ITrackingPositionPublisher
+{
+    public List<(string Driver, string? Client)> Published { get; } = [];
+
+    public Task PublishAsync(Guid shipmentId, string driverUserId, string? clientUserId,
+        GpsMeasurement measurement, CancellationToken cancellationToken)
+    {
+        Published.Add((driverUserId, clientUserId));
+        return Task.CompletedTask;
     }
 }

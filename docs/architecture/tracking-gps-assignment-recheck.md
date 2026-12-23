@@ -9,7 +9,7 @@
 - `409` : session inactive, expédition absente ou plus à l'état `ASSIGNED`, mesure non plus récente.
 - `503` : Keycloak ou Shipment indisponible pour vérifier l'affectation ; aucune position n'est enregistrée.
 
-Le contrat est dans `contracts/openapi/tracking-gps.openapi.yaml`. Les coordonnées et la date sont validées avant l'appel interne. La dernière position reste en mémoire et n'est pas diffusée via SignalR dans cette étape.
+Le contrat REST est dans `contracts/openapi/tracking-gps.openapi.yaml`. Les coordonnées et la date sont validées avant l'appel interne. La dernière position reste en mémoire. La branche `feature/tracking-signalr-position` prépare sa diffusion SignalR après acceptation ; le contrat de l'événement est dans `contracts/signalr/tracking.md`.
 
 ## Vérifications locales
 

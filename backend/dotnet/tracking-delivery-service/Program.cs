@@ -1,5 +1,7 @@
 using LogiTrack.Authentication;
 using LogiTrack.TrackingDelivery.Tracking;
+using LogiTrack.TrackingDelivery.Hubs;
+using Microsoft.AspNetCore.SignalR;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.AddKeycloakAuthentication();
@@ -11,6 +13,8 @@ builder.Services.AddSingleton<InMemoryGpsStore>();
 builder.Services.AddScoped<MissionStartService>();
 builder.Services.AddScoped<GpsIngestionService>();
 builder.Services.AddSignalR();
+builder.Services.AddSingleton<IUserIdProvider, TrackingUserIdProvider>();
+builder.Services.AddSingleton<ITrackingPositionPublisher, SignalRTrackingPositionPublisher>();
 
 var app = builder.Build();
 app.UseAuthentication();
