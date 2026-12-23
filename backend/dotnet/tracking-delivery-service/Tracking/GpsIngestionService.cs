@@ -34,25 +34,60 @@ public sealed class InMemoryGpsStore
 }
 
 public sealed class GpsIngestionService(
-    InMemoryMissionStore missions, InMemoryGpsStore positions, IShipmentAssignmentClient assignments)
+    InMemoryMissionStore missions, InMemoryGpsStore positions, IShipmentAssignmentClient assignments,
+    ITrackingPositionPublisher publisher, ILogger<GpsIngestionService> logger)
 {
     public async Task<GpsRecordResult> RecordAsync(
         Guid shipmentId, string driverSubject, GpsMeasurement measurement, CancellationToken cancellationToken)
     {
-        var access = await CheckAccessAsync(shipmentId, driverSubject, cancellationToken);
-        if (access is not null)
-            return access.Value;
+        var activeDriver = missions.GetActiveDriver(shipmentId);
+        if (activeDriver is null)
+            return GpsRecordResult.MissionNotActive;
+        if (!string.Equals(activeDriver, driverSubject, StringComparison.Ordinal))
+            return GpsRecordResult.Forbidden;
 
-        return positions.RecordLatest(shipmentId, measurement);
+        var assignment = await assignments.FindAsync(shipmentId, cancellationToken);
+        if (assignment is null || assignment.Status != "ASSIGNED")
+            return GpsRecordResult.MissionNotActive;
+        if (!string.Equals(assignment.DriverUserId, driverSubject, StringComparison.Ordinal))
+            return GpsRecordResult.Forbidden;
+
+        var result = positions.RecordLatest(shipmentId, measurement);
+        if (result != GpsRecordResult.Recorded)
+            return result;
+
+        try
+        {
+            await publisher.PublishAsync(shipmentId, driverSubject, assignment.ClientUserId,
+                measurement, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // La dernière position est conservée ; GET /current permet de la retrouver.
+            logger.LogWarning(ex, "Live GPS publication failed for shipment {ShipmentId}", shipmentId);
+        }
+        return GpsRecordResult.Recorded;
     }
 
     public async Task<GpsCurrentResult> GetCurrentAsync(
-        Guid shipmentId, string driverSubject, CancellationToken cancellationToken)
+        Guid shipmentId, string subject, bool canReadAsDriver, bool canReadAsClient,
+        CancellationToken cancellationToken)
     {
-        var access = await CheckAccessAsync(shipmentId, driverSubject, cancellationToken);
-        if (access == GpsRecordResult.MissionNotActive)
+        var activeDriver = missions.GetActiveDriver(shipmentId);
+        if (activeDriver is null)
             return new GpsCurrentResult(GpsCurrentStatus.MissionNotActive);
-        if (access == GpsRecordResult.Forbidden)
+
+        var assignment = await assignments.FindAsync(shipmentId, cancellationToken);
+        if (assignment is null || assignment.Status != "ASSIGNED" ||
+            !string.Equals(assignment.DriverUserId, activeDriver, StringComparison.Ordinal))
+            return new GpsCurrentResult(GpsCurrentStatus.MissionNotActive);
+
+        var isAssignedDriver = canReadAsDriver &&
+            string.Equals(subject, assignment.DriverUserId, StringComparison.Ordinal);
+        var isRequestOwner = canReadAsClient &&
+            !string.IsNullOrWhiteSpace(assignment.ClientUserId) &&
+            string.Equals(subject, assignment.ClientUserId, StringComparison.Ordinal);
+        if (!isAssignedDriver && !isRequestOwner)
             return new GpsCurrentResult(GpsCurrentStatus.Forbidden);
 
         var latest = positions.GetLatest(shipmentId);
@@ -61,21 +96,4 @@ public sealed class GpsIngestionService(
             : new GpsCurrentResult(GpsCurrentStatus.Found, latest);
     }
 
-    private async Task<GpsRecordResult?> CheckAccessAsync(
-        Guid shipmentId, string driverSubject, CancellationToken cancellationToken)
-    {
-        var activeDriver = missions.GetActiveDriver(shipmentId);
-        if (activeDriver is null)
-            return GpsRecordResult.MissionNotActive;
-        if (!string.Equals(activeDriver, driverSubject, StringComparison.Ordinal))
-            return GpsRecordResult.Forbidden;
-
-        // Une session en mémoire peut devenir obsolète après une réaffectation dans Shipment.
-        var assignment = await assignments.FindAsync(shipmentId, cancellationToken);
-        if (assignment is null || assignment.Status != "ASSIGNED")
-            return GpsRecordResult.MissionNotActive;
-        if (!string.Equals(assignment.DriverUserId, driverSubject, StringComparison.Ordinal))
-            return GpsRecordResult.Forbidden;
-        return null;
-    }
 }

@@ -20,10 +20,11 @@ public sealed class GpsPositionRequest
 
 [ApiController]
 [Route("api/tracking/{shipmentId:guid}")]
-[Authorize(Policy = "driver")]
+[Authorize]
 public sealed class GpsPositionsController(GpsIngestionService gps) : ControllerBase
 {
     [HttpPost("positions")]
+    [Authorize(Policy = "driver")]
     public async Task<IActionResult> Record(
         Guid shipmentId, [FromBody] GpsPositionRequest request, CancellationToken cancellationToken)
     {
@@ -67,16 +68,18 @@ public sealed class GpsPositionsController(GpsIngestionService gps) : Controller
     }
 
     [HttpGet("current")]
+    [Authorize(Roles = "driver,client")]
     public async Task<IActionResult> Current(Guid shipmentId, CancellationToken cancellationToken)
     {
-        var driverSubject = User.FindFirst("sub")?.Value;
-        if (string.IsNullOrWhiteSpace(driverSubject))
+        var subject = User.FindFirst("sub")?.Value;
+        if (string.IsNullOrWhiteSpace(subject))
             return Forbid();
 
         GpsCurrentResult current;
         try
         {
-            current = await gps.GetCurrentAsync(shipmentId, driverSubject, cancellationToken);
+            current = await gps.GetCurrentAsync(
+                shipmentId, subject, User.IsInRole("driver"), User.IsInRole("client"), cancellationToken);
         }
         catch (ShipmentDependencyException)
         {

@@ -4,7 +4,8 @@ using System.Text.Json;
 
 namespace LogiTrack.TrackingDelivery.Tracking;
 
-public sealed record ShipmentAssignment(Guid ShipmentId, string DriverUserId, string Status);
+public sealed record ShipmentAssignment(
+    Guid ShipmentId, string DriverUserId, string Status, string? ClientUserId = null);
 
 public interface IShipmentAssignmentClient
 {
