@@ -7,6 +7,8 @@ builder.Services.AddControllers();
 builder.Services.AddProblemDetails();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<InMemoryNotificationStore>();
+builder.Services.AddSingleton<ShipmentAssignedNotificationHandler>();
+builder.Services.AddHostedService<RabbitMqNotificationConsumer>();
 
 var app = builder.Build();
 app.UseExceptionHandler();
