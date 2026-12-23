@@ -4,11 +4,13 @@ param(
     [string]$ShipmentUrl = 'http://localhost:8082',
     [string]$TrackingUrl = 'http://localhost:5095',
     [switch]$SkipTracking,
-    [switch]$TestGps
+    [switch]$TestGps,
+    [switch]$TestSignalR
 )
 
 $ErrorActionPreference = 'Stop'
 if ($SkipTracking -and $TestGps) { throw 'TestGps requires Tracking.' }
+if ($TestSignalR -and -not $TestGps) { throw 'TestSignalR requires TestGps.' }
 $root = Split-Path -Parent $PSScriptRoot
 $keycloakDir = Join-Path $root 'infrastructure/keycloak'
 $envFile = Join-Path $keycloakDir '.env'
@@ -29,6 +31,8 @@ $suffix = [guid]::NewGuid().ToString('N').Substring(0, 8)
 $clientId = "actor-smoke-$suffix"
 $clientUuid = $null
 $users = @()
+$driverSocket = $null
+$otherDriverSocket = $null
 
 function Get-TokenClaims([string]$token) {
     $part = $token.Split('.')[1].Replace('-', '+').Replace('_', '/')
@@ -74,6 +78,37 @@ function Assert-GetStatus([string]$name, [string]$url, [string]$token, [int]$exp
     Write-Host "$name`: $actual (expected $expected)"
     if ($actual -ne $expected) { throw "Unexpected response for $name." }
     return $body
+}
+
+function Receive-SignalRFrame($socket, [int]$timeoutMs) {
+    $buffer = New-Object byte[] 4096
+    $cancel = [Threading.CancellationTokenSource]::new($timeoutMs)
+    try {
+        $text = [Text.StringBuilder]::new()
+        do {
+            $result = $socket.ReceiveAsync([ArraySegment[byte]]::new($buffer), $cancel.Token).GetAwaiter().GetResult()
+            if ($result.MessageType -eq [Net.WebSockets.WebSocketMessageType]::Close) {
+                throw 'SignalR socket closed before a complete frame was received.'
+            }
+            [void]$text.Append([Text.Encoding]::UTF8.GetString($buffer, 0, $result.Count))
+        } until ($text.ToString().Contains([string][char]30))
+        return $text.ToString()
+    } finally {
+        $cancel.Dispose()
+    }
+}
+
+function Open-TrackingSocket([string]$baseUrl, [string]$token) {
+    $uri = [Uri]::new(($baseUrl -replace '^http', 'ws').TrimEnd('/') + "/hubs/tracking?access_token=$token")
+    $socket = [Net.WebSockets.ClientWebSocket]::new()
+    $socket.ConnectAsync($uri, [Threading.CancellationToken]::None).GetAwaiter().GetResult() | Out-Null
+    $handshake = [Text.Encoding]::UTF8.GetBytes('{"protocol":"json","version":1}' + [char]30)
+    $socket.SendAsync([ArraySegment[byte]]::new($handshake),
+        [Net.WebSockets.WebSocketMessageType]::Text, $true,
+        [Threading.CancellationToken]::None).GetAwaiter().GetResult() | Out-Null
+    $reply = Receive-SignalRFrame $socket 5000
+    if ($reply -notlike "{}$([char]30)*") { throw "Unexpected SignalR handshake: $reply" }
+    return $socket
 }
 
 function New-Actor([string]$role) {
@@ -190,15 +225,47 @@ try {
         }
         Assert-PostStatus 'Assigned driver starts mission' "$TrackingUrl/api/tracking/$($shipment.id)/start" @{} $driver.Token 204
         if ($TestGps) {
+            if ($TestSignalR) {
+                $driverSocket = Open-TrackingSocket $TrackingUrl $driver.Token
+                $otherDriverSocket = Open-TrackingSocket $TrackingUrl $otherDriver.Token
+            }
             Assert-GetStatus 'Current GPS before first position' $currentUrl $driver.Token 404 | Out-Null
             Assert-PostStatus 'Other driver cannot send GPS' $gpsUrl $gpsBody $otherDriver.Token 403
             Assert-GetStatus 'Other driver cannot read current GPS' $currentUrl $otherDriver.Token 403 | Out-Null
             $invalidGps = $gpsBody.Clone(); $invalidGps.latitude = 91
             Assert-PostStatus 'Invalid GPS latitude' $gpsUrl $invalidGps $driver.Token 400
             Assert-PostStatus 'Assigned driver sends GPS' $gpsUrl $gpsBody $driver.Token 204
+            if ($TestSignalR) {
+                $message = $null
+                for ($i = 0; $i -lt 5 -and -not $message; $i++) {
+                    $frame = Receive-SignalRFrame $driverSocket 5000
+                    foreach ($part in @($frame.Split([char]30) | Where-Object { $_ })) {
+                        $candidate = $part | ConvertFrom-Json
+                        if ($candidate.type -eq 1 -and $candidate.target -eq 'PositionUpdated') {
+                            $message = $candidate
+                            break
+                        }
+                        if ($candidate.type -ne 6) {
+                            throw "Unexpected SignalR message type $($candidate.type)."
+                        }
+                    }
+                }
+                if ($message.type -ne 1 -or $message.target -ne 'PositionUpdated' -or
+                    $message.arguments[0].shipmentId -ne [string]$shipment.id -or
+                    $message.arguments[0].latitude -ne $gpsBody.latitude) {
+                    throw 'Assigned driver received an unexpected SignalR message.'
+                }
+                Write-Output 'Assigned driver received PositionUpdated via SignalR.'
+                try {
+                    Receive-SignalRFrame $otherDriverSocket 1500 | Out-Null
+                    throw 'Other driver received a SignalR message.'
+                } catch [OperationCanceledException] {
+                    Write-Output 'Other driver received no GPS event.'
+                }
+            }
             $current = Assert-GetStatus 'Assigned driver reads current GPS' $currentUrl $driver.Token 200 | ConvertFrom-Json
             if ($current.latitude -ne $gpsBody.latitude -or $current.longitude -ne $gpsBody.longitude -or
-                [DateTimeOffset]::Parse($current.measuredAtUtc) -ne $gpsTime) {
+                [DateTimeOffset]$current.measuredAtUtc -ne $gpsTime) {
                 throw 'Current GPS response differs from the accepted position.'
             }
             $olderGps = $gpsBody.Clone()
@@ -206,7 +273,11 @@ try {
             Assert-PostStatus 'Older GPS measurement' $gpsUrl $olderGps $driver.Token 409
         }
         if ($TestGps) {
-            Write-Output 'Actor smoke passed: request, offer, Fleet reservation, mission start, GPS write and current GPS read.'
+            if ($TestSignalR) {
+                Write-Output 'Actor smoke passed: request, offer, Fleet reservation, mission start, GPS write/read, and authorized SignalR delivery.'
+            } else {
+                Write-Output 'Actor smoke passed: request, offer, Fleet reservation, mission start, GPS write and current GPS read.'
+            }
         } else {
             Write-Output 'Actor smoke passed: request, offer, assignment, Fleet reservation, and mission start.'
         }
@@ -214,6 +285,8 @@ try {
         Write-Output 'Actor smoke passed: request, offer, assignment, and Fleet reservation.'
     }
 } finally {
+    if ($driverSocket -is [Net.WebSockets.ClientWebSocket]) { $driverSocket.Dispose() }
+    if ($otherDriverSocket -is [Net.WebSockets.ClientWebSocket]) { $otherDriverSocket.Dispose() }
     $adminHeaders = Get-AdminHeaders
     foreach ($userId in $users) {
         Invoke-RestMethod -Method Delete -Uri "$api/users/$userId" -Headers $adminHeaders | Out-Null

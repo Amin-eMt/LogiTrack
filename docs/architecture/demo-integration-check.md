@@ -15,6 +15,8 @@ Le 23 décembre 2026, `feature/tracking-gps-assignment-recheck` a été ajouté 
 
 La lecture `GET /api/tracking/{shipmentId}/current` de `feature/tracking-gps-current` est assemblée et testée via YARP avec Keycloak et les services Java locaux : `409` avant mission, `404` avant la première position, `403` pour un autre chauffeur et `200` avec la position après le POST du chauffeur affecté. Le smoke ciblé couvre aussi le refus après réaffectation et lorsque Shipment est indisponible. La lecture reste en mémoire et réservée au chauffeur dans ce premier contrat.
 
+Le transport `PositionUpdated` de `feature/tracking-signalr-position` a été assemblé et vérifié via YARP, Keycloak local et WebSocket avec `scripts/smoke-actor-assignment.ps1 -ShipmentUrl http://localhost:5000 -TrackingUrl http://localhost:5000 -TestGps -TestSignalR` : le chauffeur affecté a reçu le message après son POST GPS, l'autre chauffeur n'a reçu aucun événement GPS, et le parcours s'est terminé avec le code 0. La réception par le client attend encore `clientUserId` dans la réponse interne du service Shipment Java ; elle n'est pas prouvée par ce test.
+
 Ce test n'utilise pas Supabase et ne prouve ni la livraison via QR, ni la diffusion des positions via SignalR, ni la consommation RabbitMQ par Notification. Le POST GPS ne garde que la dernière position en mémoire ; aucun historique persistant n'est encore disponible. Le type QR n'est pas encore un endpoint complet.
 
 ## Conflits résolus localement
