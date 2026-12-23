@@ -60,6 +60,22 @@ function Assert-PostStatus([string]$name, [string]$url, $data, [string]$token, [
     if ($actual -ne $expected) { throw "Unexpected response for $name." }
 }
 
+function Assert-GetStatus([string]$name, [string]$url, [string]$token, [int]$expected) {
+    $headers = @{ Authorization = "Bearer $token" }
+    $body = $null
+    try {
+        $response = Invoke-WebRequest -Method Get -Uri $url -Headers $headers -UseBasicParsing
+        $actual = [int]$response.StatusCode
+        $body = $response.Content
+    } catch {
+        if (-not $_.Exception.Response) { throw }
+        $actual = [int]$_.Exception.Response.StatusCode
+    }
+    Write-Host "$name`: $actual (expected $expected)"
+    if ($actual -ne $expected) { throw "Unexpected response for $name." }
+    return $body
+}
+
 function New-Actor([string]$role) {
     $username = "$role-$suffix-$([guid]::NewGuid().ToString('N').Substring(0, 6))"
     $password = [guid]::NewGuid().ToString('N')
@@ -163,25 +179,34 @@ try {
     if (-not $SkipTracking) {
         if ($TestGps) {
             $gpsUrl = "$TrackingUrl/api/tracking/$($shipment.id)/positions"
+            $currentUrl = "$TrackingUrl/api/tracking/$($shipment.id)/current"
             $gpsTime = [DateTimeOffset]::UtcNow
             $gpsBody = @{
                 latitude = 33.9716; longitude = -6.8498
                 measuredAtUtc = $gpsTime.ToString('o')
             }
             Assert-PostStatus 'GPS before mission start' $gpsUrl $gpsBody $driver.Token 409
+            Assert-GetStatus 'Current GPS before mission start' $currentUrl $driver.Token 409 | Out-Null
         }
         Assert-PostStatus 'Assigned driver starts mission' "$TrackingUrl/api/tracking/$($shipment.id)/start" @{} $driver.Token 204
         if ($TestGps) {
+            Assert-GetStatus 'Current GPS before first position' $currentUrl $driver.Token 404 | Out-Null
             Assert-PostStatus 'Other driver cannot send GPS' $gpsUrl $gpsBody $otherDriver.Token 403
+            Assert-GetStatus 'Other driver cannot read current GPS' $currentUrl $otherDriver.Token 403 | Out-Null
             $invalidGps = $gpsBody.Clone(); $invalidGps.latitude = 91
             Assert-PostStatus 'Invalid GPS latitude' $gpsUrl $invalidGps $driver.Token 400
             Assert-PostStatus 'Assigned driver sends GPS' $gpsUrl $gpsBody $driver.Token 204
+            $current = Assert-GetStatus 'Assigned driver reads current GPS' $currentUrl $driver.Token 200 | ConvertFrom-Json
+            if ($current.latitude -ne $gpsBody.latitude -or $current.longitude -ne $gpsBody.longitude -or
+                [DateTimeOffset]::Parse($current.measuredAtUtc) -ne $gpsTime) {
+                throw 'Current GPS response differs from the accepted position.'
+            }
             $olderGps = $gpsBody.Clone()
             $olderGps.measuredAtUtc = $gpsTime.AddMinutes(-1).ToString('o')
             Assert-PostStatus 'Older GPS measurement' $gpsUrl $olderGps $driver.Token 409
         }
         if ($TestGps) {
-            Write-Output 'Actor smoke passed: request, offer, Fleet reservation, mission start, and GPS authorization/validation.'
+            Write-Output 'Actor smoke passed: request, offer, Fleet reservation, mission start, GPS write and current GPS read.'
         } else {
             Write-Output 'Actor smoke passed: request, offer, assignment, Fleet reservation, and mission start.'
         }

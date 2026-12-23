@@ -13,6 +13,8 @@ Le 22 décembre 2026, après assemblage du POST GPS, le même parcours avec `-Te
 
 Le 23 décembre 2026, `feature/tracking-gps-assignment-recheck` a été ajouté à cette branche. Tracking consulte désormais Shipment à chaque POST GPS avant l'écriture en mémoire ; une panne de cette vérification donne `503`. Le smoke ciblé couvre une réaffectation, une sortie de l'état `ASSIGNED` et une panne de Shipment. Le parcours HTTP local Keycloak + services Java H2 + Tracking est également repassé avec les mêmes réponses attendues. Voir `docs/architecture/tracking-gps-assignment-recheck.md` pour la limite de concurrence restante.
 
+La lecture `GET /api/tracking/{shipmentId}/current` de `feature/tracking-gps-current` est assemblée et testée via YARP avec Keycloak et les services Java locaux : `409` avant mission, `404` avant la première position, `403` pour un autre chauffeur et `200` avec la position après le POST du chauffeur affecté. Le smoke ciblé couvre aussi le refus après réaffectation et lorsque Shipment est indisponible. La lecture reste en mémoire et réservée au chauffeur dans ce premier contrat.
+
 Ce test n'utilise pas Supabase et ne prouve ni la livraison via QR, ni la diffusion des positions via SignalR, ni la consommation RabbitMQ par Notification. Le POST GPS ne garde que la dernière position en mémoire ; aucun historique persistant n'est encore disponible. Le type QR n'est pas encore un endpoint complet.
 
 ## Conflits résolus localement
