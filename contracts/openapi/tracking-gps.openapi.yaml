@@ -15,8 +15,10 @@ paths:
       summary: Enregistre la dernière position GPS d'une mission active
       description: >
         Le jeton doit porter le rôle driver et son sub doit être celui du chauffeur
-        qui a démarré cette mission. Dans cette première étape, seule la dernière
-        position est conservée en mémoire par le processus Tracking.
+        qui a démarré cette mission. Tracking revérifie l'affectation courante auprès
+        de Shipment à chaque envoi. Si cette vérification est indisponible, la position
+        est refusée avec 503. Dans cette première étape, seule la dernière position
+        est conservée en mémoire par le processus Tracking.
       parameters:
         - name: shipmentId
           in: path
@@ -37,8 +39,9 @@ paths:
         '204': { description: Position enregistrée }
         '400': { description: Coordonnées ou date invalides }
         '401': { description: Jeton absent ou invalide }
-        '403': { description: Chauffeur différent de celui de la mission active ou rôle driver absent }
-        '409': { description: Mission inactive ou mesure plus ancienne que la dernière position }
+        '403': { description: Chauffeur différent de celui de la mission ou de l'affectation courante, ou rôle driver absent }
+        '409': { description: Mission inactive, expédition non affectée ou mesure plus ancienne que la dernière position }
+        '503': { description: Affectation impossible à vérifier auprès de Shipment ou Keycloak }
 components:
   securitySchemes:
     bearerAuth:
