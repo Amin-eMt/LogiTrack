@@ -47,12 +47,24 @@ public sealed class GpsIngestionService(
     }
 
     public async Task<GpsCurrentResult> GetCurrentAsync(
-        Guid shipmentId, string driverSubject, CancellationToken cancellationToken)
+        Guid shipmentId, string subject, bool canReadAsDriver, bool canReadAsClient,
+        CancellationToken cancellationToken)
     {
-        var access = await CheckAccessAsync(shipmentId, driverSubject, cancellationToken);
-        if (access == GpsRecordResult.MissionNotActive)
+        var activeDriver = missions.GetActiveDriver(shipmentId);
+        if (activeDriver is null)
             return new GpsCurrentResult(GpsCurrentStatus.MissionNotActive);
-        if (access == GpsRecordResult.Forbidden)
+
+        var assignment = await assignments.FindAsync(shipmentId, cancellationToken);
+        if (assignment is null || assignment.Status != "ASSIGNED" ||
+            !string.Equals(assignment.DriverUserId, activeDriver, StringComparison.Ordinal))
+            return new GpsCurrentResult(GpsCurrentStatus.MissionNotActive);
+
+        var isAssignedDriver = canReadAsDriver &&
+            string.Equals(subject, assignment.DriverUserId, StringComparison.Ordinal);
+        var isRequestOwner = canReadAsClient &&
+            !string.IsNullOrWhiteSpace(assignment.ClientUserId) &&
+            string.Equals(subject, assignment.ClientUserId, StringComparison.Ordinal);
+        if (!isAssignedDriver && !isRequestOwner)
             return new GpsCurrentResult(GpsCurrentStatus.Forbidden);
 
         var latest = positions.GetLatest(shipmentId);

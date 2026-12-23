@@ -14,8 +14,11 @@ paths:
       operationId: getCurrentGpsPosition
       summary: Lit la dernière position de la mission active
       description: >
-        Réservé au chauffeur de la mission active, toujours affecté dans Shipment.
-        La position provient de la mémoire du processus Tracking.
+        Réservé au chauffeur de la mission active ou au client propriétaire de la
+        demande. Tracking revérifie dans Shipment l'affectation, l'identité du
+        chauffeur et clientUserId avant la lecture. Sans clientUserId dans la réponse
+        interne de Shipment, l'accès client est refusé. La position provient de la
+        mémoire du processus Tracking.
       parameters:
         - name: shipmentId
           in: path
@@ -34,7 +37,7 @@ paths:
                   longitude: { type: number, format: double }
                   measuredAtUtc: { type: string, format: date-time }
         '401': { description: Jeton absent ou invalide }
-        '403': { description: Chauffeur non affecté à cette mission }
+        '403': { description: Chauffeur non affecté ou client différent du propriétaire de la demande }
         '404': { description: Aucune position reçue pendant la mission active }
         '409': { description: Mission inactive ou expédition non affectée }
         '503': { description: Affectation impossible à vérifier auprès de Shipment ou Keycloak }

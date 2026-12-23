@@ -21,4 +21,6 @@ Tracking comparerait `clientUserId` au `sub` du jeton portant le rôle `client` 
 
 ## Revue attendue
 
-Marouane vérifie la source de `clientUserId`, le contrat de l'endpoint interne et le comportement si la demande ou l'expédition change de propriétaire ou d'état. Après accord, mettre à jour le DTO Java et sa spécification OpenAPI, puis le client et l'autorisation .NET. Tester avec deux clients Keycloak différents et le chauffeur affecté.
+La partie .NET est préparée sur la branche `feature/tracking-client-gps-read`. Elle refuse l'accès client si `clientUserId` n'est pas fourni et si la session active ne correspond plus à l'affectation courante.
+
+Marouane vérifie la source de `clientUserId`, le contrat de l'endpoint interne et le comportement si la demande ou l'expédition change de propriétaire ou d'état. Il reste à mettre à jour le DTO Java et sa spécification OpenAPI, puis à tester de bout en bout avec deux clients Keycloak différents et le chauffeur affecté.
