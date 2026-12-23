@@ -19,11 +19,11 @@ public sealed class GpsPositionRequest
 }
 
 [ApiController]
-[Route("api/tracking/{shipmentId:guid}/positions")]
+[Route("api/tracking/{shipmentId:guid}")]
 [Authorize(Policy = "driver")]
 public sealed class GpsPositionsController(GpsIngestionService gps) : ControllerBase
 {
-    [HttpPost]
+    [HttpPost("positions")]
     public async Task<IActionResult> Record(
         Guid shipmentId, [FromBody] GpsPositionRequest request, CancellationToken cancellationToken)
     {
@@ -63,6 +63,38 @@ public sealed class GpsPositionsController(GpsIngestionService gps) : Controller
             GpsRecordResult.Forbidden => Forbid(),
             _ => Problem(statusCode: StatusCodes.Status409Conflict,
                 title: "Position plus ancienne que la dernière mesure")
+        };
+    }
+
+    [HttpGet("current")]
+    public async Task<IActionResult> Current(Guid shipmentId, CancellationToken cancellationToken)
+    {
+        var driverSubject = User.FindFirst("sub")?.Value;
+        if (string.IsNullOrWhiteSpace(driverSubject))
+            return Forbid();
+
+        GpsCurrentResult current;
+        try
+        {
+            current = await gps.GetCurrentAsync(shipmentId, driverSubject, cancellationToken);
+        }
+        catch (ShipmentDependencyException)
+        {
+            return Problem(statusCode: StatusCodes.Status503ServiceUnavailable,
+                title: "Affectation indisponible");
+        }
+
+        return current.Status switch
+        {
+            GpsCurrentStatus.Found => Ok(new
+            {
+                latitude = current.Position!.Coordinates.Latitude,
+                longitude = current.Position.Coordinates.Longitude,
+                measuredAtUtc = current.Position.MeasuredAtUtc
+            }),
+            GpsCurrentStatus.NoPosition => NotFound(),
+            GpsCurrentStatus.Forbidden => Forbid(),
+            _ => Problem(statusCode: StatusCodes.Status409Conflict, title: "Mission inactive")
         };
     }
 }

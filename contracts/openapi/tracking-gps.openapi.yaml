@@ -9,6 +9,35 @@ servers:
 security:
   - bearerAuth: []
 paths:
+  /api/tracking/{shipmentId}/current:
+    get:
+      operationId: getCurrentGpsPosition
+      summary: Lit la dernière position de la mission active
+      description: >
+        Réservé au chauffeur de la mission active, toujours affecté dans Shipment.
+        La position provient de la mémoire du processus Tracking.
+      parameters:
+        - name: shipmentId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Dernière position connue
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [latitude, longitude, measuredAtUtc]
+                properties:
+                  latitude: { type: number, format: double }
+                  longitude: { type: number, format: double }
+                  measuredAtUtc: { type: string, format: date-time }
+        '401': { description: Jeton absent ou invalide }
+        '403': { description: Chauffeur non affecté à cette mission }
+        '404': { description: Aucune position reçue pendant la mission active }
+        '409': { description: Mission inactive ou expédition non affectée }
+        '503': { description: Affectation impossible à vérifier auprès de Shipment ou Keycloak }
   /api/tracking/{shipmentId}/positions:
     post:
       operationId: recordGpsPosition
