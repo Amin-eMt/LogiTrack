@@ -2,7 +2,7 @@
 
 ## Ce qu'il faut montrer
 
-1. Ouvrir `docs/rapport/fiche-encadrement.pdf` : trois pages sur le binôme, les résultats vérifiés et les limites. Le rapport PFA plus long est dans `docs/rapport/rapport-pfa-logitrack.tex` et reste en cours de rédaction.
+1. Ouvrir `docs/rapport/rapport-pfa-logitrack-apercu.pdf` : version de lecture du rapport global du binôme (23 pages, version de travail). Garder `docs/rapport/fiche-encadrement.pdf` pour le résumé oral de trois pages. La source académique du rapport reste `docs/rapport/rapport-pfa-logitrack.tex`.
 2. Depuis la racine du dépôt, lancer `./scripts/Start-LocalApp.ps1` si les cinq API ne tournent pas déjà. Keycloak et RabbitMQ doivent être démarrés avec leurs commandes Docker décrites dans leurs README. Le script utilise les fichiers locaux ignorés par Git.
 3. Dans `frontend/web-angular`, exécuter `npm start`, puis ouvrir `http://localhost:4200/`. Naviguer dans les écrans de l'application : Demandes et offres, Suivi de mission, Notifications.
 4. Se connecter via Keycloak. Le compte local `amine` a le rôle client ; `demo-transporteur` et `demo-chauffeur` sont des comptes de démonstration locaux. Leurs mots de passe sont dans `infrastructure/keycloak/demo-users.local.json`, à ouvrir uniquement en privé. Après un redémarrage des services H2, rejouer `./scripts/Prepare-LocalDemoUsers.ps1` pour réinsérer la flotte temporaire.
