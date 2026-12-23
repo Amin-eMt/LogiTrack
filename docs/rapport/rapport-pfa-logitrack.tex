@@ -28,9 +28,11 @@
 \begin{document}
 \begin{titlepage}
   \centering
+  \includegraphics[width=0.78\textwidth,height=3cm,keepaspectratio]{images/logo-emsi.png}\par
+  \vspace{1cm}
   {\large EMSI -- École Marocaine des Sciences de l'Ingénieur\\[0.3cm]
   5\textsuperscript{e} année en ingénierie informatique et réseaux\par}
-  \vspace{2.5cm}
+  \vspace{2cm}
   {\LARGE\bfseries LogiTrack\par}
   \vspace{0.4cm}
   {\Large Plateforme de suivi du transport routier de marchandises\par}
@@ -39,20 +41,25 @@
   \vfill
   \begin{tabular}{@{}ll@{}}
     Réalisé par : & Moutia Mohamed Amine et Bouchemakhete Marounae \\
-    Encadrant pédagogique : & [Nom et fonction] \\
-    Organisme d'accueil : & [À renseigner, si applicable] \\
-    Année universitaire : & [À renseigner]
+    Encadrant pédagogique : & M. EL BEGGAR OMAR \\
+    Année universitaire : & 2026/2027
   \end{tabular}
 \end{titlepage}
 
 \pagenumbering{roman}
 \chapter*{Dédicaces}
 \addcontentsline{toc}{chapter}{Dédicaces}
-\textit{[Texte personnel à rédiger par les deux auteurs, si souhaité.]}
+Nous dédions ce travail à nos familles, pour leur soutien, leur confiance et les encouragements qui nous ont accompagnés pendant nos études. Leur présence nous a aidés à poursuivre nos efforts jusque dans les étapes les plus exigeantes de ce projet.
+
+Nous le dédions également à nos enseignants et à toutes les personnes qui ont contribué à notre formation. Ce rapport représente le travail que nous avons mené ensemble et les connaissances que nous avons pu mettre en pratique au cours de notre parcours à l'EMSI.
 
 \chapter*{Remerciements}
 \addcontentsline{toc}{chapter}{Remerciements}
-Nous remercions les personnes qui nous ont accompagnés pendant ce projet, en particulier \textit{[nom de l'encadrant pédagogique]} pour ses conseils et son suivi. \textit{[Compléter avec les personnes et organismes réellement impliqués ; valider le texte avec les deux auteurs.]}
+Nous adressons nos sincères remerciements à notre encadrant pédagogique, M.~EL BEGGAR OMAR, pour son accompagnement, ses remarques et ses conseils pendant la réalisation de LogiTrack. Ses échanges avec nous ont contribué à préciser notre démarche et à améliorer la présentation de notre travail.
+
+Nous remercions l'EMSI -- École Marocaine des Sciences de l'Ingénieur -- ainsi que ses enseignants pour les connaissances et les méthodes acquises au cours de notre formation. Nous remercions également nos familles et nos proches pour leur soutien constant.
+
+Enfin, nous tenons à souligner l'importance du travail en binôme dans ce projet. La coordination entre les contributions Java, .NET et les interfaces nous a permis d'apprendre à concevoir, intégrer et vérifier une application commune.
 
 \chapter*{Résumé}
 \addcontentsline{toc}{chapter}{Résumé}
@@ -77,7 +84,7 @@ Notre problématique est donc la suivante : comment relier ces acteurs dans une 
 LogiTrack est un projet de fin d'année réalisé par Moutia Mohamed Amine et Bouchemakhete Marounae.
 
 \section{Étude de l'existant et problème posé}
-Dans le parcours étudié, la demande de transport, la réponse du transporteur, l'affectation des ressources et le suivi du trajet sont des opérations liées. Une information incomplète ou tardive peut entraîner une double affectation, empêcher le client de suivre sa marchandise ou exposer des positions GPS à une personne non autorisée. Notre étude porte sur ces problèmes fonctionnels et techniques. \textit{[À compléter : observations d'un organisme d'accueil ou enquête documentée. Ne pas présenter cette analyse générale comme une étude de terrain.]}
+Dans le parcours étudié, la demande de transport, la réponse du transporteur, l'affectation des ressources et le suivi du trajet sont des opérations liées. Une information incomplète ou tardive peut entraîner une double affectation, empêcher le client de suivre sa marchandise ou exposer des positions GPS à une personne non autorisée. Notre étude porte sur ces problèmes fonctionnels et techniques. \textit{[À compléter : étude comparative ou enquête documentée. Ne pas présenter cette analyse générale comme une étude de terrain.]}
 
 \section{Solution envisagée}
 La solution proposée organise le parcours autour d'une expédition identifiée, d'une affectation à un chauffeur et à un véhicule, puis d'une mission suivie. Une passerelle API dirige les requêtes vers les services concernés. Keycloak assure l'authentification ; chaque service vérifie aussi les droits associés à la ressource demandée. Le découpage précis des services et certaines fonctionnalités demeurent soumis à la validation commune du binôme.
