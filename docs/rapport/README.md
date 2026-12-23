@@ -2,7 +2,7 @@
 
 Le fichier `rapport-pfa-logitrack.tex` est le brouillon commun de Moutia Mohamed Amine et Bouchemakhete Marounae. Il reprend le plan du guide 4IIR et présente les services Java, les composants .NET et le parcours d'intégration. Le rapport décrit uniquement les résultats vérifiés ; les passages entre crochets demandent encore des données ou une revue.
 
-Pour la séance d'encadrement, `fiche-encadrement.pdf` est un rapport d'avancement de trois pages prêt à présenter. Sa source éditable est `fiche-encadrement.html`. `apercu-interface-avancement.png` est une capture réelle de la page Angular en mode aperçu, sans Keycloak démarré. Le déroulé pratique figure dans `guide-seance-encadrement.md`.
+Pour la séance d'encadrement, `fiche-encadrement.pdf` est un rapport d'avancement de trois pages prêt à présenter. Sa source éditable est `fiche-encadrement.html`. Le déroulé pratique figure dans `guide-seance-encadrement.md`. Les nouveaux écrans Angular doivent recevoir des captures après un essai authentifié ; l'ancienne capture du tableau d'avancement n'est plus utilisée.
 
 ## À compléter ensemble
 

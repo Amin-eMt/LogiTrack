@@ -1,83 +1,106 @@
 <div class="shell">
-  <aside class="rail" aria-label="Navigation LogiTrack">
-    <div class="brand"><span class="brand-mark">L</span><span>LogiTrack<small>Plateforme logistique</small></span></div>
-    <div class="rail-label">ESPACE DE DÉMONSTRATION</div>
-    <a class="rail-link active" href="#vue">Vue d'ensemble</a>
-    <a class="rail-link" href="#parcours">Parcours métier</a>
-    <a class="rail-link" href="#suivi">Suivi GPS</a>
-    <a class="rail-link" href="#notifications">Notifications</a>
-    <div class="rail-foot">Projet PFA · Amine &amp; Marouane<br>Version de travail locale</div>
+  <aside class="sidebar" aria-label="Navigation principale">
+    <div class="brand"><span class="brand-mark"><svg viewBox="0 0 36 36" aria-hidden="true"><path d="M8 7v20h18"/><circle cx="27" cy="27" r="3"/><circle cx="8" cy="7" r="3"/></svg></span><span>logi<span class="brand-accent">track</span><small>Transport intelligence</small></span></div>
+    <div class="nav-caption">ESPACE LOGISTIQUE</div>
+    <nav>
+      <button type="button" class="nav-item" [class.active]="view() === 'home'" (click)="navigate('home')"><span class="nav-icon">⌂</span> Accueil</button>
+      <button type="button" class="nav-item" [class.active]="view() === 'requests'" (click)="navigate('requests')"><span class="nav-icon">▤</span> Demandes &amp; offres</button>
+      <button type="button" class="nav-item" [class.active]="view() === 'tracking'" (click)="navigate('tracking')"><span class="nav-icon">⌖</span> Suivi de mission</button>
+      <button type="button" class="nav-item" [class.active]="view() === 'notifications'" (click)="navigate('notifications')"><span class="nav-icon">◉</span> Notifications</button>
+    </nav>
+    <div class="sidebar-bottom"><span class="sidebar-line"></span><strong>Un trajet clair.<br>Une livraison suivie.</strong><span>Plateforme de transport routier</span></div>
   </aside>
 
-  <main id="vue" class="content">
+  <main class="main">
     <header class="topbar">
-      <div><span class="eyebrow">LOGITRACK / SÉANCE D'ENCADREMENT</span><h1>Vue d'ensemble du projet</h1></div>
+      <div><span class="eyebrow">LOGITRACK <span class="eyebrow-divider">/</span> ESPACE DE TRAVAIL</span><h1>@switch (view()) { @case ('home') { Bienvenue à bord. } @case ('requests') { Demandes &amp; offres } @case ('tracking') { Suivi de mission } @case ('notifications') { Notifications } }</h1></div>
       <div class="account">
         @if (auth.authenticated()) {
-          <span class="account-state"><span class="dot"></span> Connecté à Keycloak</span>
-          <button class="button ghost" type="button" (click)="auth.logout()">Se déconnecter</button>
+          <div class="account-label"><strong>{{ auth.username() }}</strong><small>@if (isClient()) { Client } @else if (isCarrier()) { Transporteur } @else if (isDriver()) { Chauffeur } @else { Compte connecté }</small></div>
+          <button class="button secondary" type="button" (click)="auth.logout()">Déconnexion</button>
         } @else {
-          <span class="account-state muted">Session non connectée</span>
           <button class="button primary" type="button" (click)="auth.login()">Se connecter</button>
         }
       </div>
     </header>
 
-    @if (auth.error()) { <div class="notice warning" role="alert">{{ auth.error() }}</div> }
+    @if (auth.error()) { <p class="alert" role="alert">{{ auth.error() }}</p> }
 
-    <section class="hero" aria-labelledby="hero-title">
-      <div>
-        <span class="pill">PROTOTYPE D'INTÉGRATION</span>
-        <h2 id="hero-title">De la demande de transport au suivi de mission.</h2>
-        <p>Une vue commune des services Java et .NET. Les résultats ci-dessous proviennent de tests locaux ; les modules non intégrés sont indiqués explicitement.</p>
-        <div class="hero-actions"><a class="button light" href="#parcours">Voir le parcours</a><button class="button outline-light" type="button" (click)="checkServices()">Vérifier les services</button></div>
-      </div>
-      <div class="hero-graphic" aria-hidden="true"><div class="route"><span>Demande</span><i></i><span>Affectation</span><i></i><span>Suivi</span></div><div class="truck">▰▰ ▱</div></div>
-    </section>
-
-    <section class="section" aria-labelledby="systems-title">
-      <div class="section-heading"><div><span class="eyebrow">SYSTÈME</span><h2 id="systems-title">État des composants</h2></div><span class="hint">Contrôle en direct depuis ce navigateur</span></div>
-      <div class="service-grid">
-        @for (service of services; track service.name) {
-          <div class="service-card"><span class="service-icon">●</span><strong>{{ service.name }}</strong><span class="service-state" [class.online]="health()[service.name] === 'En ligne'" [class.offline]="health()[service.name] === 'Inaccessible'">{{ health()[service.name] || 'Non vérifié' }}</span></div>
-        }
-      </div>
-      <p class="helper">« Inaccessible » signifie que le service n'est pas démarré sur ce poste ou que sa route n'est pas joignable.</p>
-    </section>
-
-    <section id="parcours" class="section" aria-labelledby="flow-title">
-      <div class="section-heading"><div><span class="eyebrow">PARCOURS MÉTIER</span><h2 id="flow-title">Ce qui a été vérifié</h2></div><span class="hint">Environnement local · Keycloak, H2, RabbitMQ</span></div>
-      <div class="flow-grid">
-        <article class="flow-card"><span class="step">01</span><span class="tag verified">Vérifié par API</span><h3>Demande &amp; offre</h3><p>Le client crée une demande ; le transporteur soumet une offre. Les identités sont contrôlées par les services Java.</p><small>Shipment · Java / Spring Boot</small></article>
-        <article class="flow-card"><span class="step">02</span><span class="tag verified">Vérifié par API</span><h3>Affectation</h3><p>L'offre acceptée réserve un chauffeur et un véhicule dans Identity &amp; Fleet, puis crée l'expédition.</p><small>Shipment + Fleet · Java</small></article>
-        <article class="flow-card"><span class="step">03</span><span class="tag verified">Vérifié par API</span><h3>Mission &amp; position</h3><p>Le chauffeur affecté démarre sa mission et envoie une position. La lecture et la diffusion SignalR ont été testées séparément.</p><small>Tracking · ASP.NET Core</small></article>
-        <article class="flow-card"><span class="step">04</span><span class="tag verified">Vérifié par API</span><h3>Notification</h3><p>Après l'affectation, un événement passe par l'outbox Java et RabbitMQ vers la notification privée du chauffeur.</p><small>Notification · ASP.NET Core</small></article>
-      </div>
-      <div class="notice">À finaliser : écrans métier complets, persistance GPS et Notifications, livraison avec preuve QR et intégration de toutes les branches dans <code>develop</code>.</div>
-    </section>
-
-    <div class="live-grid">
-      <section id="suivi" class="panel" aria-labelledby="tracking-title">
-        <span class="eyebrow">FONCTION EN DIRECT</span><h2 id="tracking-title">Dernière position GPS</h2>
-        <p>La lecture exige le compte du chauffeur affecté ou du client propriétaire et une mission active.</p>
-        <label for="shipment-id">Identifiant de l'expédition</label>
-        <div class="input-row"><input id="shipment-id" type="text" [(ngModel)]="shipmentId" placeholder="UUID de l'expédition" aria-describedby="gps-status"><button class="button primary" type="button" [disabled]="!auth.authenticated()" (click)="loadCurrentPosition()">Consulter</button></div>
-        <p id="gps-status" class="feedback" role="status">{{ gpsStatus() }}</p>
-        @if (gpsPosition(); as position) { <div class="result"><span>Position actuelle</span><strong>{{ position.latitude }}, {{ position.longitude }}</strong><small>Mesurée le {{ position.measuredAtUtc }}</small></div> }
+    @if (view() === 'home') {
+      <section class="hero">
+        <div class="hero-grain" aria-hidden="true"></div>
+        <div class="hero-copy"><span class="hero-kicker"><span class="live-dot"></span> VOTRE LOGISTIQUE, EN MOUVEMENT</span><h2>Chaque livraison<br>a <em>son histoire.</em><br>Suivez la vôtre.</h2><p>Du premier devis à la dernière position, pilotez votre transport depuis un espace pensé pour les clients, les transporteurs et les chauffeurs.</p>
+          <div class="hero-actions"><button class="button white" type="button" (click)="navigate('requests')">Explorer les demandes <span aria-hidden="true">↗</span></button><button class="button outline" type="button" (click)="navigate('tracking')">Voir le suivi <span aria-hidden="true">→</span></button></div>
+        </div>
+        <div class="hero-visual" aria-hidden="true">
+          <div class="visual-top"><span class="visual-kicker">APERÇU DU PARCOURS</span><span class="visual-dots"><i></i><i></i><i></i></span></div>
+          <div class="route-canvas">
+            <div class="map-grid"></div>
+            <svg class="route-drawing" viewBox="0 0 420 270" preserveAspectRatio="none"><path class="route-shadow" d="M82 204 C135 189 121 132 183 136 S272 191 280 112 S348 79 363 53"/><path class="route-path" d="M82 204 C135 189 121 132 183 136 S272 191 280 112 S348 79 363 53"/></svg>
+            <span class="map-pin start-pin"><span class="pin-core"></span></span><span class="map-pin end-pin"><span class="pin-core"></span></span>
+            <span class="map-label start-label"><small>DÉPART</small>Rabat</span><span class="map-label end-label"><small>ARRIVÉE</small>Casablanca</span>
+            <span class="moving-marker">➤</span>
+          </div>
+          <div class="visual-bottom"><div class="visual-truck">▰<span>▰</span></div><div><strong>Une route, une vue d’ensemble.</strong><small>Exemple illustratif du parcours</small></div><span class="visual-arrow">↗</span></div>
+        </div>
+        <div class="hero-foot" aria-hidden="true"><span>01 / DEMANDE</span><span>02 / OFFRE</span><span>03 / MISSION</span><span>04 / SUIVI</span></div>
       </section>
-
-      <section id="notifications" class="panel" aria-labelledby="notifications-title">
-        <span class="eyebrow">FONCTION EN DIRECT</span><h2 id="notifications-title">Mes notifications</h2>
-        <p>Seules les notifications du compte connecté sont renvoyées par l'API.</p>
-        <button class="button primary" type="button" [disabled]="!auth.authenticated()" (click)="loadNotifications()">Charger mes notifications</button>
-        <p class="feedback" role="status">{{ notificationsStatus() }}</p>
-        @for (item of notifications(); track item.id) {
-          <div class="notification"><div><strong>{{ item.title }}</strong><p>{{ item.body }}</p><small>{{ item.createdAt }}</small></div>@if (!item.readAt) { <button class="text-button" type="button" (click)="markRead(item.id)">Marquer comme lue</button> } @else { <span class="read">Lue</span> }</div>
-        }
+      <section class="section"><div class="section-heading"><div><span class="eyebrow">UNE PLATEFORME, PLUSIEURS PARCOURS</span><h2>Avancez à votre rythme.</h2></div><p>Choisissez l’action qui correspond à votre rôle.</p></div>
+        <div class="home-grid">
+          <button class="module-card module-request" type="button" (click)="navigate('requests')"><span class="module-top"><span class="module-icon">▤</span><span class="module-number">01</span></span><strong>Demandes<br>de transport</strong><span>Décrivez votre marchandise et trouvez le bon trajet.</span><b>Accéder aux demandes <span aria-hidden="true">↗</span></b></button>
+          <button class="module-card module-offer" type="button" (click)="navigate('requests')"><span class="module-top"><span class="module-icon">◇</span><span class="module-number">02</span></span><strong>Offres &amp;<br>affectations</strong><span>Comparez les propositions et organisez les ressources.</span><b>Voir les offres <span aria-hidden="true">↗</span></b></button>
+          <button class="module-card module-tracking" type="button" (click)="navigate('tracking')"><span class="module-top"><span class="module-icon">⌖</span><span class="module-number">03</span></span><strong>Suivi de<br>mission</strong><span>Suivez les étapes et la dernière position transmise.</span><b>Ouvrir le suivi <span aria-hidden="true">↗</span></b></button>
+          <button class="module-card module-notification" type="button" (click)="navigate('notifications')"><span class="module-top"><span class="module-icon">✳</span><span class="module-number">04</span></span><strong>Vos<br>notifications</strong><span>Restez informé des événements de votre transport.</span><b>Voir les notifications <span aria-hidden="true">↗</span></b></button>
+        </div>
       </section>
-    </div>
+      @if (!auth.authenticated()) { <div class="info-card"><div><strong>Connectez-vous pour travailler sur vos transports</strong><p>Chaque action est protégée par votre compte Keycloak et vérifiée par les services.</p></div><button class="button primary" type="button" (click)="auth.login()">Se connecter</button></div> }
+    }
 
-    <section class="auth-panel"><div><strong>Contrôle d'authentification</strong><p>Vérifie que la passerelle accepte le jeton Keycloak du compte connecté.</p></div><button class="button ghost" type="button" [disabled]="!auth.authenticated()" (click)="checkApi()">Tester mon accès</button><span role="status">{{ apiStatus() }}</span></section>
-    <footer>LogiTrack · Rapport et démonstration d'avancement · Mohamed Amine &amp; Marouane</footer>
+    @if (view() === 'requests') {
+      <p class="page-intro">Créez une demande, découvrez les trajets disponibles, puis comparez les offres reçues pour organiser le transport.</p>
+      @if (!auth.authenticated()) {
+        <div class="signin-card"><h2>Connexion nécessaire</h2><p>Connectez-vous comme client ou transporteur pour consulter et modifier les demandes.</p><button class="button primary" type="button" (click)="auth.login()">Se connecter</button></div>
+      } @else {
+        @if (isClient()) {
+          <section class="panel"><div class="panel-title"><div><span class="eyebrow">CLIENT</span><h2>Nouvelle demande de transport</h2></div></div>
+            <div class="form-grid"><label>Ville de départ<input type="text" [(ngModel)]="requestForm.origin" placeholder="Ex. Rabat"></label><label>Destination<input type="text" [(ngModel)]="requestForm.destination" placeholder="Ex. Casablanca"></label><label class="wide">Marchandise<input type="text" [(ngModel)]="requestForm.goodsDescription" placeholder="Description de la marchandise"></label><label>Poids (kg)<input type="number" min="1" step="1" [(ngModel)]="requestForm.weightKg"></label></div>
+            <button class="button primary" type="button" [disabled]="busy()" (click)="createRequest()">Créer la demande</button>
+          </section>
+        }
+        <section class="panel"><div class="panel-title"><div><span class="eyebrow">EXPÉDITIONS</span><h2>Demandes de transport</h2></div><button class="button secondary" type="button" (click)="refreshRequests()">Actualiser</button></div>
+          <div class="tabs">@if (isClient()) { <button type="button" [class.selected]="requestScope() === 'mine'" (click)="setRequestScope('mine')">Mes demandes</button> }<button type="button" [class.selected]="requestScope() === 'open'" (click)="setRequestScope('open')">Demandes ouvertes</button></div>
+          <p class="feedback" role="status">{{ requestsStatus() }}</p>
+          <div class="request-list">@for (request of requests(); track request.id) {
+            <button class="request-row" type="button" [class.chosen]="selectedRequest()?.id === request.id" (click)="selectRequest(request)"><span class="route-label"><strong>{{ request.origin }}</strong><span aria-hidden="true">→</span><strong>{{ request.destination }}</strong></span><span>{{ request.goodsDescription }} · {{ request.weightKg }} kg</span><span class="status-chip">{{ request.status }}</span></button>
+          } @empty { <p class="empty">Aucune demande à afficher pour ce filtre.</p> }</div>
+        </section>
+
+        @if (selectedRequest(); as request) {
+          <section class="panel"><div class="panel-title"><div><span class="eyebrow">DEMANDE SÉLECTIONNÉE</span><h2>{{ request.origin }} → {{ request.destination }}</h2><p class="muted">{{ request.goodsDescription }} · {{ request.weightKg }} kg · Référence {{ request.id }}</p></div></div>
+            <h3>Offres reçues</h3><p class="feedback" role="status">{{ offersStatus() }}</p>
+            <div class="offer-list">@for (offer of offers(); track offer.id) { <div class="offer-row"><div><strong>{{ offer.price }} MAD</strong><span>Livraison estimée : {{ offer.estimatedDeliveryDays }} jour(s)</span><small>Statut : {{ offer.status }}</small></div>@if (isClient() && request.clientUserId === auth.subject() && request.status === 'OPEN') { <button class="button secondary" type="button" (click)="chooseOffer(offer)">Choisir cette offre</button> }</div> } @empty { <p class="empty">Aucune offre pour cette demande.</p> }</div>
+            @if (isCarrier() && request.status === 'OPEN') { <div class="subpanel"><h3>Proposer une offre</h3><div class="form-grid"><label>Prix (MAD)<input type="number" min="0.01" step="0.01" [(ngModel)]="offerForm.price"></label><label>Délai estimé (jours)<input type="number" min="1" step="1" [(ngModel)]="offerForm.estimatedDeliveryDays"></label></div><button class="button primary" type="button" [disabled]="busy()" (click)="createOffer()">Envoyer l'offre</button></div> }
+            @if (selectedOffer(); as offer) { <div class="subpanel"><h3>Confirmer l'offre de {{ offer.price }} MAD</h3><p class="muted">Le contrat actuel de Shipment demande aussi le chauffeur et le véhicule au moment de l'acceptation.</p><div class="form-grid"><label>Identifiant du chauffeur<input type="text" [(ngModel)]="assignmentForm.driverUserId" placeholder="Sujet Keycloak du chauffeur"></label><label>Immatriculation du véhicule<input type="text" [(ngModel)]="assignmentForm.vehiclePlate" placeholder="Ex. 12345-A-1"></label></div><button class="button primary" type="button" [disabled]="busy()" (click)="acceptOffer()">Accepter et affecter</button></div> }
+            @if (createdShipment(); as shipment) { <div class="success" role="status"><strong>Expédition créée</strong><span>Identifiant : {{ shipment.id }}</span><button class="text-button" type="button" (click)="navigate('tracking')">Ouvrir le suivi →</button></div> }
+          </section>
+        }
+      }
+    }
+
+    @if (view() === 'tracking') {
+      <p class="page-intro">Le chauffeur affecté démarre la mission et transmet sa position. Le client propriétaire peut consulter la dernière position reçue.</p>
+      @if (!auth.authenticated()) { <div class="signin-card"><h2>Connexion nécessaire</h2><p>Le suivi d'une expédition est réservé aux comptes autorisés.</p><button class="button primary" type="button" (click)="auth.login()">Se connecter</button></div> }
+      @else { <section class="panel"><div class="panel-title"><div><span class="eyebrow">MISSION</span><h2>Suivre une expédition</h2></div></div><label class="single-field">Identifiant de l'expédition<input type="text" [(ngModel)]="shipmentId" placeholder="UUID de l'expédition"></label>
+          @if (isDriver()) { <div class="action-line"><button class="button primary" type="button" [disabled]="busy()" (click)="startMission()">Démarrer ma mission</button></div><div class="subpanel"><h3>Envoyer une position GPS</h3><p class="muted">Saisissez les coordonnées mesurées pendant la mission active.</p><div class="form-grid"><label>Latitude<input type="number" min="-90" max="90" step="any" [(ngModel)]="positionForm.latitude"></label><label>Longitude<input type="number" min="-180" max="180" step="any" [(ngModel)]="positionForm.longitude"></label></div><button class="button primary" type="button" [disabled]="busy()" (click)="sendPosition()">Envoyer la position</button></div> }
+          <div class="subpanel"><h3>Dernière position</h3><button class="button secondary" type="button" (click)="loadCurrentPosition()">Actualiser la position</button>@if (gpsPosition(); as position) { <div class="position-card"><span>Latitude <strong>{{ position.latitude }}</strong></span><span>Longitude <strong>{{ position.longitude }}</strong></span><small>Mesurée : {{ position.measuredAtUtc }}</small></div> }</div><p class="feedback" role="status">{{ trackingStatus() }}</p>
+        </section> }
+    }
+
+    @if (view() === 'notifications') {
+      <p class="page-intro">Retrouvez les messages destinés à votre compte après les événements de transport.</p>
+      @if (!auth.authenticated()) { <div class="signin-card"><h2>Connexion nécessaire</h2><p>Connectez-vous pour lire vos notifications.</p><button class="button primary" type="button" (click)="auth.login()">Se connecter</button></div> }
+      @else { <section class="panel"><div class="panel-title"><div><span class="eyebrow">MON COMPTE</span><h2>Mes notifications</h2></div><button class="button secondary" type="button" (click)="refreshNotifications()">Actualiser</button></div><p class="feedback" role="status">{{ notificationsStatus() }}</p>@for (item of notifications(); track item.id) { <div class="notification-row"><span class="notification-dot" [class.read]="item.readAt !== null"></span><div><strong>{{ item.title }}</strong><p>{{ item.body }}</p><small>{{ item.createdAt }}</small></div>@if (item.readAt === null) { <button class="text-button" type="button" (click)="markRead(item.id)">Marquer comme lue</button> } @else { <span class="muted">Lue</span> }</div> } @empty { <p class="empty">Aucune notification pour le moment.</p> }</section> }
+    }
+    <footer>LogiTrack · Transport routier de marchandises</footer>
   </main>
 </div>

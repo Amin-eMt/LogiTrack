@@ -75,7 +75,7 @@
       <tr><td>Démarrage et GPS</td><td>Le chauffeur affecté démarre la mission et envoie une position ; refus des autres comptes, des données invalides et des mesures anciennes. Lecture de la dernière position vérifiée.</td><td class="status">Testé localement</td></tr>
       <tr><td>Diffusion en direct</td><td>SignalR <code>PositionUpdated</code> reçu par le chauffeur affecté ; un autre chauffeur ne reçoit pas l'événement.</td><td class="status">Test ciblé réussi</td></tr>
       <tr><td>Notification d'affectation</td><td>Shipment Java → outbox → RabbitMQ → Notification .NET. Le chauffeur reçoit une notification ; un autre compte ne peut ni la lire ni la marquer comme lue.</td><td class="status">Test protégé réussi</td></tr>
-      <tr><td>Interface web</td><td>Page Angular de présentation, état des services, connexion Keycloak, lecture GPS et notifications. Compilation Angular réussie.</td><td class="limit">Essai navigateur complet à faire</td></tr>
+      <tr><td>Interface web</td><td>Écrans Angular pour demandes, offres, suivi et notifications reliés aux API via YARP. Compilation, navigation et redirection Keycloak vérifiées.</td><td class="limit">Parcours authentifié à tester</td></tr>
     </table>
     <p class="small">Ces essais utilisent H2 pour les services Java et, pour le parcours Notifications, un broker RabbitMQ temporaire. La connexion TLS et les migrations Supabase ont été vérifiées séparément ; le smoke test décrit ici n'utilise pas les données Supabase.</p>
   </section>
@@ -85,20 +85,20 @@
     <h2>Ce qui reste à terminer</h2>
     <ul>
       <li><strong>Intégration Git :</strong> plusieurs branches et PR fonctionnelles restent à revoir et à fusionner dans <code>develop</code>, puis à retester ensemble.</li>
-      <li><strong>Interfaces :</strong> les parcours métier complets depuis Angular et Flutter ne sont pas encore validés. La page web actuelle sert de démonstration d'avancement.</li>
+      <li><strong>Interfaces :</strong> les écrans Angular sont présents, mais le parcours métier authentifié n'est pas encore validé depuis le navigateur. Flutter reste au stade de connexion et contrôle de la passerelle.</li>
       <li><strong>Persistance :</strong> mission, dernière position et notifications sont actuellement conservées en mémoire. L'historique GPS et la conservation durable restent à concevoir et tester.</li>
       <li><strong>Livraison :</strong> le type de jeton QR est amorcé, mais la confirmation avec preuve du destinataire n'a pas encore de parcours complet vérifié.</li>
       <li><strong>Contrats :</strong> harmoniser l'enveloppe RabbitMQ, la pagination Java et les décisions ouvertes avec le binôme.</li>
     </ul>
     <h2>Démonstration proposée pour l'encadrement</h2>
     <ol>
-      <li>Présenter la page Angular et distinguer les modules testés par API des écrans encore à réaliser.</li>
-      <li>Se connecter via Keycloak et vérifier la santé de YARP, Shipment, Fleet, Tracking et Notifications.</li>
+      <li>Ouvrir l'accueil de l'application Angular et naviguer entre Demandes et offres, Suivi de mission et Notifications.</li>
+      <li>Se connecter via Keycloak avec un compte de rôle, puis exécuter uniquement les actions qui fonctionnent le jour de la séance.</li>
       <li>Exécuter le scénario de test demande → offre → affectation → mission → GPS avec les comptes de rôles correspondants.</li>
       <li>Montrer le test séparé de l'événement d'affectation vers la notification du chauffeur.</li>
       <li>Terminer par les limites et les priorités avant la soutenance : fusion, essais navigateur, rapport et preuves visuelles.</li>
     </ol>
-    <div class="callout"><strong>Message au professeur :</strong> « Nous avons validé les interactions Java et .NET sur des parcours locaux protégés. Nous montrons aujourd'hui les résultats reproductibles et une interface d'avancement. La version complète et persistante demande encore l'intégration finale et la validation depuis les applications clientes. »</div>
+    <div class="callout"><strong>Message au professeur :</strong> « Nous avons validé les interactions Java et .NET sur des parcours locaux protégés. L'application web possède désormais les écrans métier reliés aux API. Nous distinguons ces écrans du parcours authentifié complet, qui demande encore sa validation finale, ainsi que de la persistance et de la livraison. »</div>
     <h2>Prochain jalon du binôme</h2>
     <p>Marouane relit les parties Java et les PR d'intégration ; Amine finalise la démonstration Angular et les preuves .NET. Ensemble, ils rejouent le parcours après fusion et mettent à jour le rapport PFA commun avec les captures et diagrammes validés.</p>
     <p class="footer">Sources internes : <code>docs/architecture/demo-integration-check.md</code>, <code>docs/architecture/demo-handoff-amine-marouane.md</code>, scripts de smoke test du dépôt. Aucun résultat non vérifié n'est présenté comme une fonctionnalité livrée.</p>
