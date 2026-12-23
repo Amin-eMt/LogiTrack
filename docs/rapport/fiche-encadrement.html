@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>LogiTrack - Rapport d'avancement</title>
+  <style>
+    @page { size: A4; margin: 16mm 18mm; }
+    * { box-sizing: border-box; }
+    body { margin: 0; color: #1c3442; font-family: Arial, sans-serif; font-size: 10.5pt; line-height: 1.45; }
+    h1, h2, h3, p { margin-top: 0; }
+    h1 { font-size: 29pt; letter-spacing: -1px; margin-bottom: 3mm; }
+    h2 { color: #0c6970; font-size: 15pt; margin: 8mm 0 3mm; border-bottom: 1px solid #c7dbde; padding-bottom: 2mm; }
+    h3 { font-size: 11pt; margin: 4mm 0 1mm; }
+    p { margin-bottom: 3mm; }
+    .cover { min-height: 245mm; display: flex; flex-direction: column; justify-content: space-between; }
+    .eyebrow { color: #0c6970; font-weight: bold; font-size: 9pt; letter-spacing: 2px; text-transform: uppercase; }
+    .title-band { padding: 18mm 0 0; }
+    .subtitle { font-size: 15pt; color: #50737e; max-width: 130mm; }
+    .rule { height: 4mm; width: 35mm; background: #159e97; margin: 13mm 0; }
+    .cover-note { background: #edf6f6; border-left: 3px solid #159e97; padding: 6mm; font-size: 10pt; }
+    .meta { width: 100%; border-collapse: collapse; margin-top: 12mm; }
+    .meta td { padding: 3mm 2mm; border-bottom: 1px solid #dae6e9; vertical-align: top; }
+    .meta td:first-child { font-weight: bold; width: 40mm; color: #5d7580; }
+    .page-break { break-before: page; }
+    table.data { width: 100%; border-collapse: collapse; table-layout: fixed; margin: 3mm 0 5mm; font-size: 9pt; }
+    table.data th { background: #0d5963; color: white; text-align: left; }
+    table.data th, table.data td { border: 1px solid #ccdde0; padding: 2.5mm; vertical-align: top; }
+    table.data tr:nth-child(even) td { background: #f5f9fa; }
+    .status { color: #127159; font-weight: bold; }
+    .limit { color: #9a5d21; font-weight: bold; }
+    .callout { background: #edf6f6; padding: 4mm 5mm; border-left: 3px solid #159e97; margin: 4mm 0; }
+    .small { color: #607a84; font-size: 8.5pt; }
+    ul, ol { margin-top: 1mm; padding-left: 6mm; }
+    li { margin-bottom: 1.5mm; }
+    .footer { color: #68828d; font-size: 8pt; border-top: 1px solid #d9e5e8; padding-top: 2mm; margin-top: 7mm; }
+    code { font-family: Consolas, monospace; font-size: 9pt; }
+  </style>
+</head>
+<body>
+  <section class="cover">
+    <div class="title-band">
+      <div class="eyebrow">Projet de fin d'année · 4IIR</div>
+      <div class="rule"></div>
+      <h1>LogiTrack</h1>
+      <p class="subtitle">Plateforme de coordination et de suivi du transport routier de marchandises</p>
+      <h2>Rapport d'avancement pour la séance d'encadrement</h2>
+      <p>État vérifié au 23 décembre 2026</p>
+    </div>
+    <div>
+      <div class="cover-note">Ce document présente les réalisations du binôme, les vérifications effectuées et les limites de la démonstration. Le rapport PFA complet reste en cours de rédaction et de revue commune.</div>
+      <table class="meta">
+        <tr><td>Réalisé par</td><td>Moutia Mohamed Amine<br>Bouchemakhete Marounae</td></tr>
+        <tr><td>Établissement</td><td>À compléter</td></tr>
+        <tr><td>Encadrant</td><td>À compléter</td></tr>
+        <tr><td>Année universitaire</td><td>À compléter</td></tr>
+      </table>
+    </div>
+  </section>
+
+  <section class="page-break">
+    <div class="eyebrow">01 / Vue d'ensemble</div>
+    <h2>Objectif et répartition</h2>
+    <p>LogiTrack relie un client qui crée une demande de transport, un transporteur qui propose une offre et affecte des ressources, puis un chauffeur qui réalise la mission. L'objectif est de suivre l'expédition tout en contrôlant l'accès aux données et en évitant une double affectation.</p>
+    <table class="data">
+      <tr><th style="width:31%">Contribution</th><th>Responsabilité actuelle</th></tr>
+      <tr><td>Marouane · Java / Spring Boot</td><td>Identity &amp; Fleet : profils, chauffeurs, véhicules, réservations. Shipment : demandes, offres, expéditions, affectation, outbox.</td></tr>
+      <tr><td>Amine · ASP.NET Core</td><td>Passerelle YARP, suivi des missions et positions GPS, diffusion SignalR, API et consommation des notifications.</td></tr>
+      <tr><td>Travail partagé</td><td>Contrats API et événements, Keycloak, Supabase PostgreSQL, RabbitMQ, Angular, Flutter et intégration.</td></tr>
+    </table>
+
+    <h2>Résultats vérifiés</h2>
+    <table class="data">
+      <tr><th style="width:30%">Parcours</th><th style="width:48%">Preuve obtenue</th><th>État</th></tr>
+      <tr><td>Demande → offre → affectation</td><td>Tests Java : 5 pour Fleet et 16 pour Shipment. Parcours protégé Keycloak via YARP, avec réservation chauffeur et véhicule.</td><td class="status">Testé localement</td></tr>
+      <tr><td>Démarrage et GPS</td><td>Le chauffeur affecté démarre la mission et envoie une position ; refus des autres comptes, des données invalides et des mesures anciennes. Lecture de la dernière position vérifiée.</td><td class="status">Testé localement</td></tr>
+      <tr><td>Diffusion en direct</td><td>SignalR <code>PositionUpdated</code> reçu par le chauffeur affecté ; un autre chauffeur ne reçoit pas l'événement.</td><td class="status">Test ciblé réussi</td></tr>
+      <tr><td>Notification d'affectation</td><td>Shipment Java → outbox → RabbitMQ → Notification .NET. Le chauffeur reçoit une notification ; un autre compte ne peut ni la lire ni la marquer comme lue.</td><td class="status">Test protégé réussi</td></tr>
+      <tr><td>Interface web</td><td>Page Angular de présentation, état des services, connexion Keycloak, lecture GPS et notifications. Compilation Angular réussie.</td><td class="limit">Essai navigateur complet à faire</td></tr>
+    </table>
+    <p class="small">Ces essais utilisent H2 pour les services Java et, pour le parcours Notifications, un broker RabbitMQ temporaire. La connexion TLS et les migrations Supabase ont été vérifiées séparément ; le smoke test décrit ici n'utilise pas les données Supabase.</p>
+  </section>
+
+  <section class="page-break">
+    <div class="eyebrow">02 / Validation et suite</div>
+    <h2>Ce qui reste à terminer</h2>
+    <ul>
+      <li><strong>Intégration Git :</strong> plusieurs branches et PR fonctionnelles restent à revoir et à fusionner dans <code>develop</code>, puis à retester ensemble.</li>
+      <li><strong>Interfaces :</strong> les parcours métier complets depuis Angular et Flutter ne sont pas encore validés. La page web actuelle sert de démonstration d'avancement.</li>
+      <li><strong>Persistance :</strong> mission, dernière position et notifications sont actuellement conservées en mémoire. L'historique GPS et la conservation durable restent à concevoir et tester.</li>
+      <li><strong>Livraison :</strong> le type de jeton QR est amorcé, mais la confirmation avec preuve du destinataire n'a pas encore de parcours complet vérifié.</li>
+      <li><strong>Contrats :</strong> harmoniser l'enveloppe RabbitMQ, la pagination Java et les décisions ouvertes avec le binôme.</li>
+    </ul>
+    <h2>Démonstration proposée pour l'encadrement</h2>
+    <ol>
+      <li>Présenter la page Angular et distinguer les modules testés par API des écrans encore à réaliser.</li>
+      <li>Se connecter via Keycloak et vérifier la santé de YARP, Shipment, Fleet, Tracking et Notifications.</li>
+      <li>Exécuter le scénario de test demande → offre → affectation → mission → GPS avec les comptes de rôles correspondants.</li>
+      <li>Montrer le test séparé de l'événement d'affectation vers la notification du chauffeur.</li>
+      <li>Terminer par les limites et les priorités avant la soutenance : fusion, essais navigateur, rapport et preuves visuelles.</li>
+    </ol>
+    <div class="callout"><strong>Message au professeur :</strong> « Nous avons validé les interactions Java et .NET sur des parcours locaux protégés. Nous montrons aujourd'hui les résultats reproductibles et une interface d'avancement. La version complète et persistante demande encore l'intégration finale et la validation depuis les applications clientes. »</div>
+    <h2>Prochain jalon du binôme</h2>
+    <p>Marouane relit les parties Java et les PR d'intégration ; Amine finalise la démonstration Angular et les preuves .NET. Ensemble, ils rejouent le parcours après fusion et mettent à jour le rapport PFA commun avec les captures et diagrammes validés.</p>
+    <p class="footer">Sources internes : <code>docs/architecture/demo-integration-check.md</code>, <code>docs/architecture/demo-handoff-amine-marouane.md</code>, scripts de smoke test du dépôt. Aucun résultat non vérifié n'est présenté comme une fonctionnalité livrée.</p>
+  </section>
+</body>
+</html>

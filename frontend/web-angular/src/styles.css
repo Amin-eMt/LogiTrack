@@ -1,1 +1,16 @@
-/* You can add global styles to this file, and also import other style files */
+html{scroll-behavior:smooth}body{margin:0}
+.service-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}.service-card,.flow-card,.panel,.auth-panel{background:#fff;border:1px solid #e0e8ec;border-radius:13px}
+.service-card{padding:18px;display:flex;flex-direction:column;gap:12px;min-height:122px}.service-icon{color:#1aa69d;font-size:15px}.service-card strong{font-size:13px}
+.service-state{font-size:11px;color:#778996}.service-state.online{color:#17805c}.service-state.offline{color:#b3504b}.helper{margin:10px 0 0}
+.flow-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px}.flow-card{padding:20px;min-height:230px}.step{font-size:18px;font-weight:800;color:#86a9b3;margin-right:8px}
+.tag{display:inline-block;font-size:10px;font-weight:800;border-radius:100px;padding:5px 8px}.tag.verified{background:#dff5eb;color:#16775a}
+.flow-card h3{font-size:17px;margin:22px 0 8px}.flow-card p,.panel p,.auth-panel p{font-size:13px;line-height:1.55;color:#657b89}.flow-card small{font-size:11px;color:#408b8e}
+.notice{background:#eaf4f6;border-left:3px solid #30a5a1;border-radius:7px;padding:13px 16px;margin-top:15px;font-size:12px;color:#365d67}.notice.warning{background:#fff1e9;border-color:#df9466}
+.live-grid{display:grid;grid-template-columns:1fr 1fr;gap:15px;margin-top:36px}.panel{padding:24px}.panel h2{margin-bottom:7px}.panel label{display:block;font-size:12px;font-weight:700;margin:23px 0 8px}
+.input-row{justify-content:flex-start}.input-row input{min-width:0;flex:1;border:1px solid #cbd9e1;border-radius:9px;padding:11px;font:13px Inter,Segoe UI,Arial,sans-serif}
+.feedback{min-height:21px;margin:12px 0;color:#5d7c88!important}.result{background:#f0faf8;border-radius:10px;padding:15px;display:flex;flex-direction:column;gap:5px}
+.result span,.result small{font-size:11px;color:#60828a}.result strong{font-size:18px;color:#12675e}.notification{display:flex;align-items:start;justify-content:space-between;gap:12px;border-top:1px solid #e5ecef;padding:13px 0}
+.notification strong{font-size:13px}.notification p{margin:4px 0}.notification small,.read{font-size:11px;color:#83949d}.text-button{background:none;border:0;color:#168d86;cursor:pointer;font-size:11px;font-weight:700}
+.auth-panel{margin-top:18px;padding:20px;flex-wrap:wrap}.auth-panel p{margin:5px 0 0}.auth-panel span{font-size:12px;color:#35777a}footer{font-size:11px;color:#8ca0aa;text-align:center;padding:35px 0 8px}
+@media(max-width:1100px){.service-grid{grid-template-columns:repeat(3,1fr)}.flow-grid{grid-template-columns:repeat(2,1fr)}.hero-graphic{min-width:180px}}
+@media(max-width:760px){.shell{display:block}.rail{width:auto;padding:17px}.brand{margin-bottom:14px}.rail-label,.rail-link,.rail-foot{display:none}.content{padding:20px}.hero{padding:28px}.hero h2{font-size:27px}.hero-graphic{display:none}.service-grid,.flow-grid,.live-grid{grid-template-columns:1fr}.topbar h1{font-size:24px}}

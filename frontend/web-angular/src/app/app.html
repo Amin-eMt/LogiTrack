@@ -1,12 +1,83 @@
-<main>
-  <h1>LogiTrack</h1>
-  @if (auth.error()) { <p role="alert">{{ auth.error() }}</p> }
-  @if (auth.authenticated()) {
-    <p>Connexion réussie.</p>
-    <button type="button" (click)="checkApi()">Vérifier la passerelle</button>
-    <button type="button" (click)="auth.logout()">Se déconnecter</button>
-    <p>{{ apiStatus() }}</p>
-  } @else {
-    <button type="button" (click)="auth.login()">Se connecter</button>
-  }
-</main>
+<div class="shell">
+  <aside class="rail" aria-label="Navigation LogiTrack">
+    <div class="brand"><span class="brand-mark">L</span><span>LogiTrack<small>Plateforme logistique</small></span></div>
+    <div class="rail-label">ESPACE DE DÉMONSTRATION</div>
+    <a class="rail-link active" href="#vue">Vue d'ensemble</a>
+    <a class="rail-link" href="#parcours">Parcours métier</a>
+    <a class="rail-link" href="#suivi">Suivi GPS</a>
+    <a class="rail-link" href="#notifications">Notifications</a>
+    <div class="rail-foot">Projet PFA · Amine &amp; Marouane<br>Version de travail locale</div>
+  </aside>
+
+  <main id="vue" class="content">
+    <header class="topbar">
+      <div><span class="eyebrow">LOGITRACK / SÉANCE D'ENCADREMENT</span><h1>Vue d'ensemble du projet</h1></div>
+      <div class="account">
+        @if (auth.authenticated()) {
+          <span class="account-state"><span class="dot"></span> Connecté à Keycloak</span>
+          <button class="button ghost" type="button" (click)="auth.logout()">Se déconnecter</button>
+        } @else {
+          <span class="account-state muted">Session non connectée</span>
+          <button class="button primary" type="button" (click)="auth.login()">Se connecter</button>
+        }
+      </div>
+    </header>
+
+    @if (auth.error()) { <div class="notice warning" role="alert">{{ auth.error() }}</div> }
+
+    <section class="hero" aria-labelledby="hero-title">
+      <div>
+        <span class="pill">PROTOTYPE D'INTÉGRATION</span>
+        <h2 id="hero-title">De la demande de transport au suivi de mission.</h2>
+        <p>Une vue commune des services Java et .NET. Les résultats ci-dessous proviennent de tests locaux ; les modules non intégrés sont indiqués explicitement.</p>
+        <div class="hero-actions"><a class="button light" href="#parcours">Voir le parcours</a><button class="button outline-light" type="button" (click)="checkServices()">Vérifier les services</button></div>
+      </div>
+      <div class="hero-graphic" aria-hidden="true"><div class="route"><span>Demande</span><i></i><span>Affectation</span><i></i><span>Suivi</span></div><div class="truck">▰▰ ▱</div></div>
+    </section>
+
+    <section class="section" aria-labelledby="systems-title">
+      <div class="section-heading"><div><span class="eyebrow">SYSTÈME</span><h2 id="systems-title">État des composants</h2></div><span class="hint">Contrôle en direct depuis ce navigateur</span></div>
+      <div class="service-grid">
+        @for (service of services; track service.name) {
+          <div class="service-card"><span class="service-icon">●</span><strong>{{ service.name }}</strong><span class="service-state" [class.online]="health()[service.name] === 'En ligne'" [class.offline]="health()[service.name] === 'Inaccessible'">{{ health()[service.name] || 'Non vérifié' }}</span></div>
+        }
+      </div>
+      <p class="helper">« Inaccessible » signifie que le service n'est pas démarré sur ce poste ou que sa route n'est pas joignable.</p>
+    </section>
+
+    <section id="parcours" class="section" aria-labelledby="flow-title">
+      <div class="section-heading"><div><span class="eyebrow">PARCOURS MÉTIER</span><h2 id="flow-title">Ce qui a été vérifié</h2></div><span class="hint">Environnement local · Keycloak, H2, RabbitMQ</span></div>
+      <div class="flow-grid">
+        <article class="flow-card"><span class="step">01</span><span class="tag verified">Vérifié par API</span><h3>Demande &amp; offre</h3><p>Le client crée une demande ; le transporteur soumet une offre. Les identités sont contrôlées par les services Java.</p><small>Shipment · Java / Spring Boot</small></article>
+        <article class="flow-card"><span class="step">02</span><span class="tag verified">Vérifié par API</span><h3>Affectation</h3><p>L'offre acceptée réserve un chauffeur et un véhicule dans Identity &amp; Fleet, puis crée l'expédition.</p><small>Shipment + Fleet · Java</small></article>
+        <article class="flow-card"><span class="step">03</span><span class="tag verified">Vérifié par API</span><h3>Mission &amp; position</h3><p>Le chauffeur affecté démarre sa mission et envoie une position. La lecture et la diffusion SignalR ont été testées séparément.</p><small>Tracking · ASP.NET Core</small></article>
+        <article class="flow-card"><span class="step">04</span><span class="tag verified">Vérifié par API</span><h3>Notification</h3><p>Après l'affectation, un événement passe par l'outbox Java et RabbitMQ vers la notification privée du chauffeur.</p><small>Notification · ASP.NET Core</small></article>
+      </div>
+      <div class="notice">À finaliser : écrans métier complets, persistance GPS et Notifications, livraison avec preuve QR et intégration de toutes les branches dans <code>develop</code>.</div>
+    </section>
+
+    <div class="live-grid">
+      <section id="suivi" class="panel" aria-labelledby="tracking-title">
+        <span class="eyebrow">FONCTION EN DIRECT</span><h2 id="tracking-title">Dernière position GPS</h2>
+        <p>La lecture exige le compte du chauffeur affecté ou du client propriétaire et une mission active.</p>
+        <label for="shipment-id">Identifiant de l'expédition</label>
+        <div class="input-row"><input id="shipment-id" type="text" [(ngModel)]="shipmentId" placeholder="UUID de l'expédition" aria-describedby="gps-status"><button class="button primary" type="button" [disabled]="!auth.authenticated()" (click)="loadCurrentPosition()">Consulter</button></div>
+        <p id="gps-status" class="feedback" role="status">{{ gpsStatus() }}</p>
+        @if (gpsPosition(); as position) { <div class="result"><span>Position actuelle</span><strong>{{ position.latitude }}, {{ position.longitude }}</strong><small>Mesurée le {{ position.measuredAtUtc }}</small></div> }
+      </section>
+
+      <section id="notifications" class="panel" aria-labelledby="notifications-title">
+        <span class="eyebrow">FONCTION EN DIRECT</span><h2 id="notifications-title">Mes notifications</h2>
+        <p>Seules les notifications du compte connecté sont renvoyées par l'API.</p>
+        <button class="button primary" type="button" [disabled]="!auth.authenticated()" (click)="loadNotifications()">Charger mes notifications</button>
+        <p class="feedback" role="status">{{ notificationsStatus() }}</p>
+        @for (item of notifications(); track item.id) {
+          <div class="notification"><div><strong>{{ item.title }}</strong><p>{{ item.body }}</p><small>{{ item.createdAt }}</small></div>@if (!item.readAt) { <button class="text-button" type="button" (click)="markRead(item.id)">Marquer comme lue</button> } @else { <span class="read">Lue</span> }</div>
+        }
+      </section>
+    </div>
+
+    <section class="auth-panel"><div><strong>Contrôle d'authentification</strong><p>Vérifie que la passerelle accepte le jeton Keycloak du compte connecté.</p></div><button class="button ghost" type="button" [disabled]="!auth.authenticated()" (click)="checkApi()">Tester mon accès</button><span role="status">{{ apiStatus() }}</span></section>
+    <footer>LogiTrack · Rapport et démonstration d'avancement · Mohamed Amine &amp; Marouane</footer>
+  </main>
+</div>

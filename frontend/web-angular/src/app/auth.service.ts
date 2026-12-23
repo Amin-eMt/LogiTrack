@@ -26,7 +26,7 @@ export class AuthService {
         window.history.replaceState({}, document.title, '/');
       }
     } catch {
-      this.error.set('Impossible de joindre Keycloak ou de terminer la connexion.');
+      this.error.set('Mode aperçu : Keycloak est indisponible. Les fonctions privées nécessitent une connexion.');
     }
   }
 
