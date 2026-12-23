@@ -17,6 +17,8 @@ La lecture `GET /api/tracking/{shipmentId}/current` de `feature/tracking-gps-cur
 
 Le transport `PositionUpdated` de `feature/tracking-signalr-position` a été assemblé et vérifié via YARP, Keycloak local et WebSocket avec `scripts/smoke-actor-assignment.ps1 -ShipmentUrl http://localhost:5000 -TrackingUrl http://localhost:5000 -TestGps -TestSignalR` : le chauffeur affecté a reçu le message après son POST GPS, l'autre chauffeur n'a reçu aucun événement GPS, et le parcours s'est terminé avec le code 0. La réception par le client attend encore `clientUserId` dans la réponse interne du service Shipment Java ; elle n'est pas prouvée par ce test.
 
+La première API Notifications de `feature/notification-inmemory-api` est assemblée sans conflit fonctionnel avec les autres composants .NET. La solution compile avec 0 avertissement et 0 erreur ; le smoke du magasin vérifie la séparation des comptes, la pagination et la lecture idempotente. Le service répond `401` sans jeton sur les deux nouvelles routes. Aucun événement RabbitMQ n'alimente encore ce magasin en mémoire.
+
 Ce test n'utilise pas Supabase et ne prouve ni la livraison via QR, ni la diffusion des positions via SignalR, ni la consommation RabbitMQ par Notification. Le POST GPS ne garde que la dernière position en mémoire ; aucun historique persistant n'est encore disponible. Le type QR n'est pas encore un endpoint complet.
 
 ## Conflits résolus localement
