@@ -6,6 +6,8 @@ builder.AddKeycloakAuthentication();
 builder.Services.AddControllers();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<InMemoryNotificationStore>();
+builder.Services.AddSingleton<ShipmentAssignedNotificationHandler>();
+builder.Services.AddHostedService<RabbitMqNotificationConsumer>();
 
 var app = builder.Build();
 app.UseAuthentication();

@@ -64,7 +64,7 @@ La base du dépôt est publiée sur GitHub ; les branches `main` et `develop` ex
 
 ## Démarrage
 
-Les services Tracking & Delivery et Notifications ciblent .NET 10. Ils valident les jetons Keycloak sur leurs routes protégées et exposent `/health` pour la santé. Ils ne sont pas encore reliés à Supabase ou RabbitMQ.
+Les services Tracking & Delivery et Notifications ciblent .NET 10. Ils valident les jetons Keycloak sur leurs routes protégées et exposent `/health` pour la santé. Notifications peut consommer `ShipmentAssigned` depuis RabbitMQ lorsque cette option est activée ; sa configuration et ses limites sont décrites dans `docs/architecture/notification-inmemory-api.md`. Aucun des deux services n'est encore relié à Supabase.
 
 La solution `backend/dotnet/LogiTrack.DotNet.slnx` regroupe les deux services et la passerelle YARP.
 

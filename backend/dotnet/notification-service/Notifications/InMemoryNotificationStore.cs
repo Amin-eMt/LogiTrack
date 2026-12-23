@@ -18,18 +18,34 @@ public sealed record NotificationPage(
 public sealed class InMemoryNotificationStore(TimeProvider clock)
 {
     private readonly ConcurrentDictionary<Guid, NotificationRecord> notifications = new();
+    private readonly Dictionary<Guid, Guid> notificationIdsByEvent = new();
+    private readonly object eventGate = new();
 
-    // La création sera appelée par un consommateur d'événements après validation du contrat RabbitMQ.
     public NotificationRecord Add(string recipientUserId, string type, string title, string body,
         Guid? sourceEventId = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(recipientUserId);
         ArgumentException.ThrowIfNullOrWhiteSpace(type);
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
-        var entry = new NotificationRecord(Guid.NewGuid(), recipientUserId, type, title, body,
-            clock.GetUtcNow(), SourceEventId: sourceEventId);
-        notifications[entry.Id] = entry;
-        return entry;
+        if (sourceEventId is null)
+            return Create();
+
+        lock (eventGate)
+        {
+            if (notificationIdsByEvent.TryGetValue(sourceEventId.Value, out var existingId))
+                return notifications[existingId];
+            var entry = Create();
+            notificationIdsByEvent.Add(sourceEventId.Value, entry.Id);
+            return entry;
+        }
+
+        NotificationRecord Create()
+        {
+            var entry = new NotificationRecord(Guid.NewGuid(), recipientUserId, type, title, body,
+                clock.GetUtcNow(), SourceEventId: sourceEventId);
+            notifications[entry.Id] = entry;
+            return entry;
+        }
     }
 
     public NotificationPage ListFor(string recipientUserId, int page, int size)

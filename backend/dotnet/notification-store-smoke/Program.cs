@@ -3,6 +3,7 @@ using LogiTrack.NotificationService.Controllers;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
+using System.Text.Json;
 
 var store = new InMemoryNotificationStore(TimeProvider.System);
 var first = store.Add("owner", "ShipmentAssigned", "Mission affectée", "Un chauffeur est affecté.");
@@ -24,9 +25,42 @@ Check(readAt is not null && store.MarkRead(first.Id, "owner") &&
     store.ListFor("owner", 1, 1).Items.Single().ReadAt == readAt,
     "repeated mark-read preserves the original timestamp");
 Check(!store.MarkRead(Guid.NewGuid(), "owner"), "unknown notification stays hidden");
+var eventId = Guid.NewGuid();
+var repeated = await Task.WhenAll(Enumerable.Range(0, 20).Select(_ => Task.Run(() =>
+    store.Add("owner", "ShipmentAssigned", "Mission affectée", "Message de test.", eventId))));
+Check(repeated.Select(item => item.Id).Distinct().Count() == 1 &&
+    store.ListFor("owner", 0, 20).TotalItems == 3,
+    "repeated event creates one notification even under concurrent processing");
+var eventStore = new InMemoryNotificationStore(TimeProvider.System);
+var handler = new ShipmentAssignedNotificationHandler(eventStore);
+var assignedEventId = Guid.NewGuid();
+var assignedBody = JsonSerializer.SerializeToUtf8Bytes(new
+{
+    shipmentId = Guid.NewGuid(), driverUserId = "driver-keycloak-sub", vehiclePlate = "A-123"
+});
+Check(handler.Handle("ShipmentAssigned", assignedEventId.ToString(), assignedBody),
+    "Java ShipmentAssigned payload creates a notification");
+Check(handler.Handle("ShipmentAssigned", assignedEventId.ToString(), assignedBody) &&
+    eventStore.ListFor("driver-keycloak-sub", 0, 20).TotalItems == 1,
+    "redelivered Java event is deduplicated");
+Check(eventStore.ListFor("owner", 0, 20).TotalItems == 0 &&
+    eventStore.ListFor("driver-keycloak-sub", 0, 20).Items.Single().SourceEventId == assignedEventId,
+    "only the assigned driver receives the notification");
+Check(!handler.Handle("OfferAccepted", Guid.NewGuid().ToString(), assignedBody),
+    "unhandled event types are ignored");
+try
+{
+    handler.Handle("ShipmentAssigned", "invalid-id", assignedBody);
+    throw new Exception("Invalid event ID was accepted.");
+}
+catch (InvalidDataException)
+{
+    Check(eventStore.ListFor("driver-keycloak-sub", 0, 20).TotalItems == 1,
+        "malformed ShipmentAssigned is rejected without creating a notification");
+}
 var ownerApi = ControllerFor("owner");
 Check(ownerApi.List().Result is OkObjectResult { Value: NotificationPage ownerPage } &&
-    ownerPage.TotalItems == 2, "HTTP controller lists the authenticated owner's notifications");
+    ownerPage.TotalItems == 3, "HTTP controller lists the authenticated owner's notifications");
 Check(ownerApi.MarkRead(foreign.Id) is NotFoundResult,
     "HTTP controller hides another account's notification");
 Check(ownerApi.MarkRead(first.Id) is NoContentResult,
