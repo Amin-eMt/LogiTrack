@@ -42,9 +42,7 @@ public class ChauffeurService {
 
     @Transactional(readOnly = true)
     public List<Chauffeur> findByTransporteurId(String transporteurId) {
-        return chauffeurRepository.findByTransporteurId(transporteurId)
-                .map(List::of)
-                .orElse(List.of());
+        return chauffeurRepository.findByTransporteurId(transporteurId);
     }
 
     @Transactional(readOnly = true)

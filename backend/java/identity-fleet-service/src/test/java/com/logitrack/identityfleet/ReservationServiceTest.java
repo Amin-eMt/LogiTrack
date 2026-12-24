@@ -220,4 +220,17 @@ class ReservationServiceTest {
                 shipmentId, offered.driverUserId(), offered.vehiclePlate(), offered.carrierUserId())))
                 .isNotNull();
     }
+
+    @Test
+    void listsAllResourcesForOneCarrier() {
+        FleetResource first = newFleet("multi");
+        Utilisateur carrierUser = utilisateurRepository.findByKeycloakSub(first.carrierUserId()).orElseThrow();
+        transporteurId = transporteurRepository.findByUtilisateurId(carrierUser.getId().toString())
+                .orElseThrow().getId().toString();
+        newChauffeur("multi-2", "CE");
+        newVehicule("MULTI-2");
+
+        assertThat(chauffeurRepository.findByTransporteurId(transporteurId)).hasSize(2);
+        assertThat(vehiculeRepository.findByTransporteurId(transporteurId)).hasSize(2);
+    }
 }

@@ -1,6 +1,7 @@
 package com.logitrack.shipmentservice;
 
 import com.logitrack.shipmentservice.dto.ShipmentDto;
+import com.logitrack.shipmentservice.client.FleetReservationClient;
 import com.logitrack.shipmentservice.exception.ResourceNotFoundException;
 import com.logitrack.shipmentservice.service.ShipmentAssignmentService;
 import java.time.Instant;
@@ -44,6 +45,7 @@ class InternalAssignmentControllerTest {
 
     @Autowired MockMvc mvc;
     @MockBean ShipmentAssignmentService assignments;
+    @MockBean FleetReservationClient fleet;
     @MockBean JwtDecoder jwtDecoder;
 
     private void token(String value, String role) {

@@ -50,7 +50,12 @@ public class FleetClientConfig {
 
     @Bean
     @ConditionalOnMissingBean(FleetReservationClient.class)
-    public FleetReservationClient noOpFleetReservationClient() {
+    public FleetReservationClient noOpFleetReservationClient(
+            @Value("${security.oauth2.enabled:false}") boolean secured) {
+        if (secured) {
+            throw new IllegalStateException(
+                    "Fleet reservation must be enabled when JWT security is enabled");
+        }
         Logger log = LoggerFactory.getLogger(FleetClientConfig.class);
         return new FleetReservationClient() {
             @Override

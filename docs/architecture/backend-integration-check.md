@@ -2,7 +2,9 @@
 
 ## Résultats
 
-- Java Fleet et Shipment ont passé 13 et 20 tests Maven.
+- Java Fleet et Shipment ont passé 14 et 21 tests Maven.
+- Un test sur PostgreSQL Docker neuf a vérifié Flyway, les références UUID,
+  plusieurs ressources par transporteur et une affectation Shipment → Fleet.
 - La démo Docker Java a réussi avec des JWT réels, la réservation Fleet et
   les refus d'accès attendus. Le volume RabbitMQ isolé a nécessité une
   correction de propriété du fichier cookie au premier démarrage.

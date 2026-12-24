@@ -11,6 +11,6 @@ import java.util.UUID;
 @Repository
 public interface VehiculeRepository extends JpaRepository<Vehicule, UUID> {
 
-    java.util.Optional<Vehicule> findByTransporteurId(String transporteurId);
+    java.util.List<Vehicule> findByTransporteurId(String transporteurId);
     java.util.Optional<Vehicule> findByImmatriculation(String immatriculation);
 }

@@ -10,5 +10,5 @@ import java.util.UUID;
 public interface ChauffeurRepository extends JpaRepository<Chauffeur, UUID> {
 
     java.util.Optional<Chauffeur> findByUtilisateurId(String utilisateurId);
-    java.util.Optional<Chauffeur> findByTransporteurId(String transporteurId);
+    java.util.List<Chauffeur> findByTransporteurId(String transporteurId);
 }
