@@ -50,7 +50,10 @@ Le client demo-cli autorise le grant password pour cette automatisation locale u
 Angular et Flutter doivent conserver leur flux OIDC Authorization Code avec PKCE.
 
 Le résultat sans secrets est écrit dans target/demo-jwt-result.json.
-Le résultat du lancement précédent ne valide pas les nouveaux contrôles de sécurité.
+La démo Java a réussi dans un projet Docker isolé avec de vrais JWT.
+Lors de ce test, le volume RabbitMQ isolé a nécessité une correction de
+propriété du fichier cookie. Vérifier les permissions du volume en cas de
+message `eacces` sur `.erlang.cookie`.
 Au lancement suivant, le script libère uniquement sa réservation précédente
 afin de pouvoir réutiliser le chauffeur de démonstration.
 
