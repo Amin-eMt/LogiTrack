@@ -32,8 +32,8 @@ public class HttpFleetReservationClient implements FleetReservationClient {
     }
 
     @Override
-    public UUID reserve(UUID shipmentId, String driverUserId, String vehiclePlate) {
-        FleetReservationPayload payload = new FleetReservationPayload(shipmentId, driverUserId, vehiclePlate);
+    public UUID reserve(UUID shipmentId, String driverUserId, String vehiclePlate, String carrierUserId) {
+        FleetReservationPayload payload = new FleetReservationPayload(shipmentId, driverUserId, vehiclePlate, carrierUserId);
         try {
             // Fleet renvoie la réservation créée (avec son id)
             ReservationResponse response = restClient.post()

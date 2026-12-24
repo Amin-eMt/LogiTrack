@@ -1,30 +1,40 @@
-# Sauvegarde du travail Java local
+# État local du backend Java
 
-Cette sauvegarde part de `feature/java-identity-fleet` au commit `175b6b2`.
-Elle contient la démo locale Keycloak/JWT/Fleet, les Dockerfile Java,
-le client OAuth2 Shipment et la lecture du véritable identifiant de réservation.
-Elle ajoute le refus des réservations mélangeant deux transporteurs.
+La branche rassemble les correctifs Java de la PR #15 et le client OAuth2
+local. Le contrat de réservation ajoute `carrierUserId`, validé avec Amine.
+Shipment le lit dans l'offre persistée. Fleet vérifie que le chauffeur et le
+véhicule appartiennent à ce transporteur, y compris pour la réservation par UUID.
 
-Les changements récents de la PR #15 sont sur la branche séparée
-`codex/shipment-fleet-service-token`. Ils ne sont pas intégrés dans cette sauvegarde.
-Il faudra rapprocher les deux implémentations du client OAuth2 et conserver les
-contrôles d'acteurs et la compensation déjà proposés dans #15.
+## Sécurité Fleet
 
-## Reprendre à deux
+- Les mutations des profils utilisateurs et des transporteurs exigent un rôle
+  administrateur.
+- Un transporteur peut créer, modifier la disponibilité ou supprimer les
+  chauffeurs et véhicules de son propre transporteur. Un administrateur peut
+  gérer tous les transporteurs.
+- Le contrôle compare le `sub` du JWT au profil et au transporteur persistés.
+  Les modifications et suppressions utilisent le propriétaire enregistré.
+- Les réservations exigent le rôle `tracking-service` et le client autorisé
+  `shipment-service` dans `azp`. Le nom du rôle est conservé pour la
+  compatibilité avec le realm actuel.
+- Ces contrôles sont actifs avec `security.oauth2.enabled=true`. Le mode
+  local explicitement sans OAuth reste permissif pour les tests hors ligne.
 
-1. Comparer cette branche avec #15 avant de réunir les correctifs Java.
-2. Valider la proposition `fleet-carrier-reservation-proposal.md` avec Amine
-   avant d'ajouter `carrierUserId` au contrat partagé. Le garde local vérifie
-   uniquement que chauffeur et véhicule ont le même transporteur.
-3. Décider ensemble de l'historique Flyway compatible avec les bases déjà migrées.
-4. Relancer les tests des deux services puis la chaîne Gateway/Java/Tracking
-   avec les branches et audiences retenues ensemble.
+Les lectures Fleet restent accessibles aux utilisateurs authentifiés. Leur
+filtrage par participant et la politique de confidentialité restent à définir.
+Ne pas exposer le mode sans OAuth sur un réseau public.
 
-La démo locale est documentée dans `DEMO.md`. Ses ports et son audience Fleet
-diffèrent de ceux des scripts de #14/#15. Ces configurations doivent être alignées
-avant le test intégré. Les validations locales ne prouvent pas le parcours métier
-E2E complet.
+## Vérifications
 
-Les secrets générés restent dans `.env.demo`, ignoré par Git. Les journaux
-et résultats de test restent dans `target/`. Les images locales et l'ancien
-`rabbitmq/definitions.json` inutilisé ne font pas partie du commit.
+Exécuter `mvn -o -f backend/java/identity-fleet-service/pom.xml verify
+-Dspring.profiles.active=local -Dsecurity.oauth2.enabled=false` puis la même
+commande avec `backend/java/shipment-service/pom.xml`. Les tests MVC de sécurité
+activent OAuth et utilisent des JWT simulés.
+
+La compensation Fleet après rollback Shipment est tentée après la transaction.
+Un arrêt du processus ou un échec de compensation nécessite encore une
+réconciliation durable. L'historique Flyway et les audiences doivent être
+alignés avec Amine avant utilisation sur une base partagée.
+
+La démo locale est décrite dans [DEMO.md](../../DEMO.md). Le parcours complet
+avec Tracking, YARP et les applications reste à vérifier ensemble.

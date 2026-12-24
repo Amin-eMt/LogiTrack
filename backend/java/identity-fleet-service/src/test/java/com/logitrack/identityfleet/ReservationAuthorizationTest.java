@@ -1,0 +1,98 @@
+package com.logitrack.identityfleet;
+
+import com.logitrack.identityfleet.controller.ReservationController;
+import com.logitrack.identityfleet.security.SecurityConfig;
+import com.logitrack.identityfleet.service.ReservationService;
+import com.logitrack.identityfleet.dto.ReservationByResourceRequest;
+import com.logitrack.identityfleet.dto.ReservationRequest;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@WebMvcTest(ReservationController.class)
+@AutoConfigureMockMvc
+@Import(SecurityConfig.class)
+@TestPropertySource(properties = "security.oauth2.enabled=true")
+class ReservationAuthorizationTest {
+
+    @Autowired MockMvc mvc;
+    @MockitoBean ReservationService reservationService;
+    @MockitoBean JwtDecoder jwtDecoder;
+
+    @BeforeEach
+    void configureDecoder() {
+        when(jwtDecoder.decode(anyString())).thenAnswer(invocation -> {
+            String token = invocation.getArgument(0);
+            String role = token.equals("service-token") || token.equals("other-token")
+                    ? "tracking-service" : "client";
+            return Jwt.withTokenValue(token)
+                    .header("alg", "none")
+                    .subject("test-subject")
+                    .claim("azp", token.equals("service-token") ? "shipment-service" : "demo-cli")
+                    .claim("realm_access", Map.of("roles", List.of(role)))
+                    .build();
+        });
+    }
+
+    @Test
+    void reservationRequiresServiceRole() throws Exception {
+        String url = "/api/reservations?shipmentId=" + UUID.randomUUID();
+        mvc.perform(get(url)).andExpect(status().isUnauthorized());
+        mvc.perform(get(url).header("Authorization", "Bearer client-token"))
+                .andExpect(status().isForbidden());
+        mvc.perform(get(url).header("Authorization", "Bearer other-token"))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/reservations/" + UUID.randomUUID() + "/release")
+                        .header("Authorization", "Bearer client-token"))
+                .andExpect(status().isForbidden());
+        mvc.perform(get(url).header("Authorization", "Bearer service-token"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void reservationRequiresCarrierAndBindsResourceIdentifiers() throws Exception {
+        UUID shipment = UUID.randomUUID(), driver = UUID.randomUUID(), vehicle = UUID.randomUUID();
+        String byId = "{\"shipmentId\":\"" + shipment + "\",\"chauffeurId\":\"" + driver
+                + "\",\"vehiculeId\":\"" + vehicle + "\"";
+        String byResource = "{\"shipmentId\":\"" + shipment
+                + "\",\"driverUserId\":\"driver-sub\",\"vehiclePlate\":\"PLATE\"";
+        for (var entry : Map.of("/api/reservations", byId,
+                "/api/reservations/by-resource", byResource).entrySet()) {
+            mvc.perform(post(entry.getKey()).header("Authorization", "Bearer service-token")
+                    .contentType(MediaType.APPLICATION_JSON).content(entry.getValue() + "}"))
+                    .andExpect(status().isBadRequest());
+            mvc.perform(post(entry.getKey()).header("Authorization", "Bearer service-token")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(entry.getValue() + ",\"carrierUserId\":\"carrier-sub\"}"))
+                    .andExpect(status().isOk());
+        }
+        var ids = org.mockito.ArgumentCaptor.forClass(ReservationRequest.class);
+        var resources = org.mockito.ArgumentCaptor.forClass(ReservationByResourceRequest.class);
+        verify(reservationService).reserve(ids.capture());
+        verify(reservationService).reserveByResource(resources.capture());
+        assertThat(ids.getValue().getVehiculeId()).isEqualTo(vehicle);
+        assertThat(ids.getValue().getCarrierUserId()).isEqualTo("carrier-sub");
+        assertThat(resources.getValue().getVehiclePlate()).isEqualTo("PLATE");
+        assertThat(resources.getValue().getCarrierUserId()).isEqualTo("carrier-sub");
+    }
+}

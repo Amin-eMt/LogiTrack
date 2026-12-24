@@ -16,6 +16,10 @@ déclarés au niveau clients et les utilisateurs au niveau users ; les doublons,
 propriétés invalides et fausses clés privées ont été supprimés. Keycloak génère
 ses clés. Les secrets utilisent les variables d'environnement lors de l'import,
 selon la [documentation Keycloak](https://www.keycloak.org/server/importExport).
+Le realm contient un compte administrateur de démonstration. Si Keycloak a déjà
+importé une ancienne version, `--import-realm` ignore le realm existant.
+Importer les changements dans une instance locale dédiée avant de relancer la
+démo. Sauvegarder toute configuration locale utile avant de recréer le conteneur.
 
 Le démarrage laisse 180 secondes à Keycloak avant de compter les échecs de santé.
 Les ports publiés sont limités à 127.0.0.1. Les services Java utilisent H2 en mémoire :
@@ -23,11 +27,13 @@ recréer leurs conteneurs réinitialise leurs données. Aucun accès Supabase n'
 
 ## Parcours vérifié par demo.sh
 
-- Jetons utilisateurs client, transporteur et chauffeur émis par Keycloak.
+- Jetons utilisateurs administrateur, client, transporteur et chauffeur émis par Keycloak.
 - Profils Fleet, transporteur, chauffeur et véhicule créés via les API existantes.
 - driverUserId obtenu via userinfo : il correspond au sub Keycloak du chauffeur.
 - Demande, offre puis acceptation ; demande et offre ACCEPTED, expédition ASSIGNED.
-- Shipment réserve réellement Fleet via le compte de service shipment-service.
+- L'administrateur crée les profils et le transporteur. Le transporteur gère
+  ses chauffeurs et véhicules. Shipment réserve Fleet via le compte shipment-service.
+- Fleet vérifie le transporteur de l'offre acceptée.
 - Le client Fleet lit le champ id de l'objet réservation renvoyé par Fleet.
 - Réservation ACTIVE associée aux bons chauffeur, véhicule et shipmentId.
 - Lecture interne par Tracking : compte de service avec rôle tracking-service.
@@ -44,7 +50,7 @@ Le client demo-cli autorise le grant password pour cette automatisation locale u
 Angular et Flutter doivent conserver leur flux OIDC Authorization Code avec PKCE.
 
 Le résultat sans secrets est écrit dans target/demo-jwt-result.json.
-Le dernier lancement a terminé avec le code 0 ; journal : target/demo-jwt-run.log.
+Le résultat du lancement précédent ne valide pas les nouveaux contrôles de sécurité.
 Au lancement suivant, le script libère uniquement sa réservation précédente
 afin de pouvoir réutiliser le chauffeur de démonstration.
 
@@ -57,14 +63,13 @@ docker compose --env-file .env.demo -f docker-compose.local.yml exec -T rabbitmq
 docker compose --env-file .env.demo -f docker-compose.local.yml stop
 ~~~
 
-La suite Java comprend 15 tests Shipment et 4 tests Fleet. Les tests hors ligne
+Les tests hors ligne
 complètent la démo avec de vrais JWT ; ils ne remplacent pas cette vérification.
 
 ## Portée
 
 Les services .NET, YARP, Angular et Flutter ne sont pas lancés. La publication
-RabbitMQ est contrôlée séparément ; les comptes RabbitMQ locaux ne sont pas
-administrateurs. Les règles métier de rôles et d'appartenance Fleet restent à
-valider avec Amine : une audience valide n'est pas une autorisation métier.
-La compensation après réservation réussie puis échec de Shipment reste un travail
-distinct. Cette démo ne prétend pas valider ces deux points.
+RabbitMQ est contrôlée séparément. Les lectures Fleet restent accessibles aux
+utilisateurs authentifiés. La compensation après un rollback Shipment est
+tentée, avec une limite en cas d'arrêt du processus ou d'échec réseau.
+Cette démo ne valide pas le parcours complet avec Tracking et Delivery.

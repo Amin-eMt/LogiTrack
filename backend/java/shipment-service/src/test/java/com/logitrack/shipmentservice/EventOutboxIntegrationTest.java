@@ -78,7 +78,7 @@ class EventOutboxIntegrationTest {
     @Test
     void createRequestThenAcceptOfferWritesThreeEventsToOutbox() {
         // Arrange: mock Fleet to return a reservationId
-        Mockito.when(fleet.reserve(Mockito.any(), Mockito.anyString(), Mockito.anyString()))
+        Mockito.when(fleet.reserve(Mockito.any(), Mockito.anyString(), Mockito.anyString(), Mockito.anyString()))
                 .thenReturn(UUID.randomUUID());
 
         // 1. Create shipment request

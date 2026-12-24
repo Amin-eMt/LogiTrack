@@ -113,6 +113,24 @@
   ],
   "users": [
     {
+      "username": "admin-demo-001",
+      "enabled": true,
+      "email": "admin@demo.invalid",
+      "emailVerified": true,
+      "firstName": "Admin",
+      "lastName": "Demo",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${DEMO_USER_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "admin"
+      ]
+    },
+    {
       "username": "client-demo-001",
       "enabled": true,
       "email": "client@demo.invalid",
@@ -170,6 +188,14 @@
       "username": "service-account-tracking-service",
       "enabled": true,
       "serviceAccountClientId": "tracking-service",
+      "realmRoles": [
+        "tracking-service"
+      ]
+    },
+    {
+      "username": "service-account-shipment-service",
+      "enabled": true,
+      "serviceAccountClientId": "shipment-service",
       "realmRoles": [
         "tracking-service"
       ]

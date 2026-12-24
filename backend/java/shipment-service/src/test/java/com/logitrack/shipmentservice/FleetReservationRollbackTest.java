@@ -5,6 +5,7 @@ import com.logitrack.shipmentservice.client.FleetReservationException;
 import com.logitrack.shipmentservice.dto.AcceptOfferDto;
 import com.logitrack.shipmentservice.dto.CreateOfferDto;
 import com.logitrack.shipmentservice.dto.CreateShipmentRequestDto;
+import com.logitrack.shipmentservice.event.EventPublisher;
 import com.logitrack.shipmentservice.repository.ShipmentRepository;
 import com.logitrack.shipmentservice.service.OfferService;
 import com.logitrack.shipmentservice.service.ShipmentAssignmentService;
@@ -13,7 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
@@ -33,8 +34,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @SpringBootTest
 class FleetReservationRollbackTest {
 
-    @MockBean
+    @MockitoBean
     private FleetReservationClient fleet;
+
+    @MockitoBean
+    private EventPublisher events;
 
     @Autowired ShipmentRequestService requests;
     @Autowired OfferService offers;
@@ -53,13 +57,10 @@ class FleetReservationRollbackTest {
         registry.add("spring.datasource.password", () -> "");
         registry.add("spring.datasource.driver-class-name", () -> "org.h2.Driver");
         registry.add("spring.flyway.enabled", () -> "true");
-        registry.add("spring.jpa.hibernate.ddl-auto", () -> "none");
         registry.add("spring.datasource.hikari.connection-init-sql", () -> "SET SCHEMA shipment");
-        // Le client est mocké via @MockBean ; on ne doit pas activer l'implémentation HTTP.
-        registry.add("logitrack.fleet.reservation.enabled", () -> "false");
-        registry.add("spring.jpa.hibernate.ddl-auto", () -> "create-drop");
         // Le client est mocké via @MockitoBean ; on ne doit pas activer l'implémentation HTTP.
         registry.add("logitrack.fleet.reservation.enabled", () -> "false");
+        registry.add("spring.jpa.hibernate.ddl-auto", () -> "none");
     }
 
     private AcceptOfferDto offerForRequest(String client, String driver, String plate) {
@@ -89,7 +90,7 @@ class FleetReservationRollbackTest {
     void acceptReservesFleetThenPersistsShipment() {
         AcceptOfferDto acceptance = offerForRequest("client-a", "driver-1", "AA-1");
         Mockito.reset(fleet);
-        Mockito.when(fleet.reserve(Mockito.any(), Mockito.anyString(), Mockito.anyString()))
+        Mockito.when(fleet.reserve(Mockito.any(), Mockito.anyString(), Mockito.anyString(), Mockito.anyString()))
                 .thenReturn(UUID.randomUUID());
         long before = shipments.count();
 
@@ -97,7 +98,7 @@ class FleetReservationRollbackTest {
 
         // La réservation a bien été demandée pour l'expédition créée.
         UUID shippedId = shipments.findAll().get((int) (shipments.count() - 1)).getId();
-        Mockito.verify(fleet).reserve(shippedId, "driver-1", "AA-1");
+        Mockito.verify(fleet).reserve(shippedId, "driver-1", "AA-1", "carrier-client-a");
         // ...et l'expédition est bien persistée (un de plus).
         assertThat(shipments.count()).isEqualTo(before + 1);
     }
@@ -107,7 +108,7 @@ class FleetReservationRollbackTest {
         AcceptOfferDto acceptance = offerForRequest("client-b", "driver-2", "BB-2");
         Mockito.reset(fleet);
         Mockito.doThrow(new FleetReservationException("chauffeur déjà réservé"))
-                .when(fleet).reserve(Mockito.any(), Mockito.anyString(), Mockito.anyString());
+                .when(fleet).reserve(Mockito.any(), Mockito.anyString(), Mockito.anyString(), Mockito.anyString());
         long before = shipments.count();
 
         // L'acceptation échoue.
@@ -116,5 +117,33 @@ class FleetReservationRollbackTest {
 
         // Rollback : aucune expédition de plus n'est persistée (l'offre et la demande reviennent à leur état antérieur).
         assertThat(shipments.count()).isEqualTo(before);
+    }
+
+    @Test
+    void failureAfterFleetReserveReleasesReservationAndRollsBackShipment() {
+        AcceptOfferDto acceptance = offerForRequest("client-c", "driver-3", "CC-3");
+        UUID offerId = UUID.fromString(acceptance.getOfferId());
+        UUID requestId = offers.findById(offerId).getRequestId();
+        Mockito.reset(fleet, events);
+        Mockito.when(fleet.reserve(Mockito.any(), Mockito.anyString(), Mockito.anyString(), Mockito.anyString()))
+                .thenReturn(UUID.randomUUID());
+        Mockito.doAnswer(invocation -> {
+            if ("ShipmentAssigned".equals(invocation.getArgument(1))) {
+                throw new IllegalStateException("Simulated outbox failure after Fleet reservation");
+            }
+            return null;
+        }).when(events).publish(Mockito.any(), Mockito.anyString(), Mockito.anyInt(),
+                Mockito.any(), Mockito.any(), Mockito.any());
+        long before = shipments.count();
+
+        assertThatThrownBy(() -> assignments.acceptOffer(acceptance))
+                .isInstanceOf(IllegalStateException.class);
+
+        var shipmentId = org.mockito.ArgumentCaptor.forClass(UUID.class);
+        Mockito.verify(fleet).reserve(shipmentId.capture(), Mockito.eq("driver-3"), Mockito.eq("CC-3"), Mockito.eq("carrier-client-c"));
+        Mockito.verify(fleet).release(shipmentId.getValue());
+        assertThat(shipments.count()).isEqualTo(before);
+        assertThat(requests.findById(requestId).getStatus()).isEqualTo("OPEN");
+        assertThat(offers.findById(offerId).getStatus()).isEqualTo("PENDING");
     }
 }

@@ -2,6 +2,8 @@ package com.logitrack.identityfleet.service;
 
 import com.logitrack.identityfleet.domain.Chauffeur;
 import com.logitrack.identityfleet.domain.Utilisateur;
+import com.logitrack.identityfleet.domain.Transporteur;
+import com.logitrack.identityfleet.repository.TransporteurRepository;
 import com.logitrack.identityfleet.domain.Reservation;
 import com.logitrack.identityfleet.domain.Vehicule;
 import com.logitrack.identityfleet.dto.ReservationRequest;
@@ -29,6 +31,7 @@ import java.util.UUID;
 @Service
 public class ReservationService {
 
+    private final TransporteurRepository transporteurRepository;
     private final ReservationRepository reservationRepository;
     private final ChauffeurRepository chauffeurRepository;
     private final UtilisateurRepository utilisateurRepository;
@@ -37,7 +40,8 @@ public class ReservationService {
     public ReservationService(ReservationRepository reservationRepository,
                               ChauffeurRepository chauffeurRepository,
                               VehiculeRepository vehiculeRepository,
-                              UtilisateurRepository utilisateurRepository) {
+                              UtilisateurRepository utilisateurRepository, TransporteurRepository transporteurRepository) {
+        this.transporteurRepository = transporteurRepository;
         this.reservationRepository = reservationRepository;
         this.chauffeurRepository = chauffeurRepository;
         this.vehiculeRepository = vehiculeRepository;
@@ -61,6 +65,15 @@ public class ReservationService {
                 || !transporteurId.equals(vehicule.getTransporteurId())) {
             throw new ResourceConflictException(
                     "Le chauffeur et le véhicule doivent appartenir au même transporteur");
+        }
+
+        Utilisateur carrierUser = utilisateurRepository.findByKeycloakSub(request.getCarrierUserId())
+                .filter(u -> u.getRole() == Utilisateur.Role.TRANSPORTEUR)
+                .orElseThrow(() -> new ResourceNotFoundException("Profil transporteur introuvable"));
+        Transporteur carrier = transporteurRepository.findByUtilisateurId(carrierUser.getId().toString())
+                .orElseThrow(() -> new ResourceNotFoundException("Transporteur introuvable"));
+        if (!carrier.getId().toString().equals(transporteurId)) {
+            throw new ResourceConflictException("Les ressources doivent appartenir au transporteur de l'offre acceptée");
         }
 
         // Contrôle d'optimisme : la ressource doit être disponible et non réservée.
@@ -108,7 +121,7 @@ public class ReservationService {
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Véhicule introuvable pour l'immatriculation " + request.getVehiclePlate()));
 
-        return reserve(new ReservationRequest(request.getShipmentId(), chauffeur.getId(), vehicule.getId()));
+        return reserve(new ReservationRequest(request.getShipmentId(), chauffeur.getId(), vehicule.getId(), request.getCarrierUserId()));
     }
 
     @Transactional

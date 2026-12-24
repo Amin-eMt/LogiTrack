@@ -2,6 +2,7 @@ package com.logitrack.identityfleet.service;
 
 import com.logitrack.identityfleet.domain.Chauffeur;
 import com.logitrack.identityfleet.repository.ChauffeurRepository;
+import com.logitrack.identityfleet.security.FleetMutationAccess;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -13,13 +14,18 @@ import java.util.UUID;
 public class ChauffeurService {
 
     private final ChauffeurRepository chauffeurRepository;
+    private final FleetResourceReferences references;
 
-    public ChauffeurService(ChauffeurRepository chauffeurRepository) {
+    public ChauffeurService(ChauffeurRepository chauffeurRepository, FleetResourceReferences references) {
         this.chauffeurRepository = chauffeurRepository;
+        this.references = references;
     }
 
     @Transactional
     public Chauffeur create(Chauffeur chauffeur) {
+        FleetMutationAccess.requireNewId(chauffeur.getId());
+        references.requireCarrier(chauffeur.getTransporteurId());
+        references.requireDriverUser(chauffeur.getUtilisateurId());
         return chauffeurRepository.save(chauffeur);
     }
 

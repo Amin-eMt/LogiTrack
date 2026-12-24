@@ -19,7 +19,7 @@ public interface FleetReservationClient {
      * @return l'identifiant de la réservation créée côté Fleet
      * @throws FleetReservationException si la réservation n'est pas possible
      */
-    UUID reserve(UUID shipmentId, String driverUserId, String vehiclePlate);
+    UUID reserve(UUID shipmentId, String driverUserId, String vehiclePlate, String carrierUserId);
 
     /** Libère la réservation de l'expédition (annulation de l'affectation). */
     void release(UUID shipmentId);

@@ -47,6 +47,7 @@ expect_http() {
     echo "[OK] HTTP $expected: $url"
 }
 CLIENT_TOKEN=$(user_token client-demo-001)
+ADMIN_TOKEN=$(user_token admin-demo-001)
 CARRIER_TOKEN=$(user_token carrier-demo-001)
 DRIVER_TOKEN=$(user_token driver-demo-001)
 TRACKING_TOKEN=$(service_token tracking-service "$DEMO_TRACKING_SECRET")
@@ -67,9 +68,9 @@ if [[ -f target/demo-jwt-result.json ]]; then
 fi
 profile() {
     local sub=$1 role=$2 email=$3 found
-    found=$(get "$FLEET/api/utilisateurs" "$CARRIER_TOKEN" | jq -r --arg sub "$sub" '.[] | select(.keycloakSub == $sub) | .id')
+    found=$(get "$FLEET/api/utilisateurs" "$ADMIN_TOKEN" | jq -r --arg sub "$sub" '.[] | select(.keycloakSub == $sub) | .id')
     if [[ -z "$found" ]]; then
-        post "$FLEET/api/utilisateurs" "$CARRIER_TOKEN" \
+        post "$FLEET/api/utilisateurs" "$ADMIN_TOKEN" \
             "$(jq -nc --arg sub "$sub" --arg role "$role" --arg email "$email" '{keycloakSub:$sub,role:$role,email:$email}')" | jq -er '.id'
     else printf '%s' "$found"; fi
 }
@@ -77,7 +78,7 @@ CARRIER_PROFILE=$(profile "$CARRIER_SUB" TRANSPORTEUR carrier@demo.invalid)
 DRIVER_PROFILE=$(profile "$DRIVER_SUB" CHAUFFEUR driver@demo.invalid)
 CARRIER_ID=$(get "$FLEET/api/transporteurs" "$CARRIER_TOKEN" | jq -r --arg id "$CARRIER_PROFILE" '.[] | select(.utilisateurId == $id) | .id')
 if [[ -z "$CARRIER_ID" ]]; then
-    CARRIER_ID=$(post "$FLEET/api/transporteurs" "$CARRIER_TOKEN" \
+    CARRIER_ID=$(post "$FLEET/api/transporteurs" "$ADMIN_TOKEN" \
         "$(jq -nc --arg id "$CARRIER_PROFILE" '{utilisateurId:$id,nomEntreprise:"Demo Carrier"}')" | jq -er '.id')
 fi
 DRIVER_ID=$(get "$FLEET/api/chauffeurs" "$CARRIER_TOKEN" | jq -r --arg id "$DRIVER_PROFILE" '.[] | select(.utilisateurId == $id) | .id')

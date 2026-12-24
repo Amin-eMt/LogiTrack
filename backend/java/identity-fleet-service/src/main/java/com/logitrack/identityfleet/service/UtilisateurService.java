@@ -2,6 +2,7 @@ package com.logitrack.identityfleet.service;
 
 import com.logitrack.identityfleet.domain.Utilisateur;
 import com.logitrack.identityfleet.repository.UtilisateurRepository;
+import com.logitrack.identityfleet.security.FleetMutationAccess;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,6 +21,7 @@ public class UtilisateurService {
 
     @Transactional
     public Utilisateur create(Utilisateur utilisateur) {
+        FleetMutationAccess.requireNewId(utilisateur.getId());
         return utilisateurRepository.save(utilisateur);
     }
 

@@ -635,16 +635,18 @@ components:
         shipmentId: { type: string, format: uuid }
         chauffeurId: { type: string, format: uuid }
         vehiculeId: { type: string, format: uuid }
-      required: [shipmentId, chauffeurId, vehiculeId]
+        carrierUserId: { type: string, description: sub Keycloak du transporteur de l'offre persistée }
+      required: [shipmentId, chauffeurId, vehiculeId, carrierUserId]
 
     ReservationByResourceRequest:
       type: object
       description: Réservation par identifiants métier, contrat appelé par Shipment.
       properties:
         shipmentId: { type: string, format: uuid }
-        driverUserId: { type: string, description: = utilisateur du chauffeur }
+        carrierUserId: { type: string, description: sub Keycloak du transporteur de l'offre persistée }
+        driverUserId: { type: string, description: sub Keycloak du chauffeur }
         vehiclePlate: { type: string, description: = immatriculation du véhicule }
-      required: [shipmentId, driverUserId, vehiclePlate]
+      required: [shipmentId, driverUserId, vehiclePlate, carrierUserId]
 
     ShipmentRequestDto:
       type: object

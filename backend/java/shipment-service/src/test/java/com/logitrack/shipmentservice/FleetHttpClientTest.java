@@ -44,9 +44,11 @@ class FleetHttpClientTest {
         var server = MockRestServiceServer.bindTo(builder).build();
         var id = UUID.randomUUID();
         server.expect(requestTo("http://fleet/api/reservations/by-resource"))
+                .andExpect(jsonPath("$.carrierUserId").value("carrier-sub"))
+                .andExpect(jsonPath("$.driverUserId").value("driver-sub"))
                 .andRespond(withSuccess("{\"id\":\"" + id + "\",\"statut\":\"ACTIVE\"}", MediaType.APPLICATION_JSON));
         var client = new HttpFleetReservationClient(builder.build(), "http://fleet");
-        assertThat(client.reserve(UUID.randomUUID(), "driver-sub", "DEMO")).isEqualTo(id);
+        assertThat(client.reserve(UUID.randomUUID(), "driver-sub", "DEMO", "carrier-sub")).isEqualTo(id);
         server.verify();
     }
 
@@ -57,7 +59,7 @@ class FleetHttpClientTest {
         server.expect(requestTo("http://fleet/api/reservations/by-resource"))
                 .andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
         var client = new HttpFleetReservationClient(builder.build(), "http://fleet");
-        assertThatThrownBy(() -> client.reserve(UUID.randomUUID(), "driver-sub", "DEMO"))
+        assertThatThrownBy(() -> client.reserve(UUID.randomUUID(), "driver-sub", "DEMO", "carrier-sub"))
                 .isInstanceOf(FleetReservationException.class);
         server.verify();
     }
@@ -69,7 +71,7 @@ class FleetHttpClientTest {
         server.expect(requestTo("http://fleet/api/reservations/by-resource"))
                 .andRespond(withStatus(HttpStatus.UNAUTHORIZED));
         var client = new HttpFleetReservationClient(builder.build(), "http://fleet");
-        assertThatThrownBy(() -> client.reserve(UUID.randomUUID(), "driver-sub", "DEMO"))
+        assertThatThrownBy(() -> client.reserve(UUID.randomUUID(), "driver-sub", "DEMO", "carrier-sub"))
                 .isInstanceOf(FleetReservationException.class);
         server.verify();
     }

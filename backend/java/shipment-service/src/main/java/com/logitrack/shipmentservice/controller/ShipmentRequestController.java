@@ -7,6 +7,9 @@ import com.logitrack.shipmentservice.service.ShipmentRequestService;
 import java.util.List;
 
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -26,7 +29,11 @@ public class ShipmentRequestController {
     }
 
     @PostMapping
-    public ResponseEntity<ShipmentRequestDto> create(@Valid @RequestBody CreateShipmentRequestDto dto) {
+    public ResponseEntity<ShipmentRequestDto> create(@Valid @RequestBody CreateShipmentRequestDto dto,
+            @AuthenticationPrincipal Jwt caller) {
+        if (caller != null && !caller.getSubject().equals(dto.getClientUserId())) {
+            throw new AccessDeniedException("Client identifier does not match the token subject.");
+        }
         ShipmentRequestDto created = requestService.create(dto);
         return ResponseEntity.ok(created);
     }
