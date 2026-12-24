@@ -10,6 +10,9 @@
   avec la PR Java #22. Aucune fusion GitHub n'a été effectuée.
 - La solution .NET compile dans cette copie. Les tests de stockage et de
   consommation RabbitMQ des notifications ont réussi.
+- Le smoke YARP de #20 a réussi pour les routes de santé et les refus sans JWT.
+  Avec un JWT chauffeur du realm Java, Shipment a répondu 200 et la passerelle
+  configurée pour l'audience .NET a répondu 401.
 
 ## Points à régler avec Amine
 
