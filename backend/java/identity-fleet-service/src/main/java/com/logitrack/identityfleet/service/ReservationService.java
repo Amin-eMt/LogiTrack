@@ -55,6 +55,14 @@ public class ReservationService {
         Vehicule vehicule = vehiculeRepository.findById(request.getVehiculeId())
                 .orElseThrow(() -> new ResourceNotFoundException("Véhicule introuvable: " + request.getVehiculeId()));
 
+        // Les deux points d'entrée (UUID et identifiants métier) passent par ce contrôle.
+        String transporteurId = chauffeur.getTransporteurId();
+        if (transporteurId == null || transporteurId.isBlank()
+                || !transporteurId.equals(vehicule.getTransporteurId())) {
+            throw new ResourceConflictException(
+                    "Le chauffeur et le véhicule doivent appartenir au même transporteur");
+        }
+
         // Contrôle d'optimisme : la ressource doit être disponible et non réservée.
         if (!Boolean.TRUE.equals(chauffeur.getDisponible())) {
             throw new ResourceConflictException("Le chauffeur " + chauffeur.getId() + " n'est pas disponible");

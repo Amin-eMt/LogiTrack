@@ -166,4 +166,42 @@ class ReservationServiceTest {
                 new ReservationByResourceRequest(UUID.randomUUID(), applicationUserId.toString(), f.vehiclePlate())))
                 .isInstanceOf(com.logitrack.identityfleet.exception.ResourceNotFoundException.class);
     }
+
+    @Test
+    void reserveRejectsDriverAndVehicleFromDifferentCarriers() {
+        FleetResource first = newFleet("direct-owner-a");
+        FleetResource second = newFleet("direct-owner-b");
+        String driverProfileId = utilisateurRepository.findByKeycloakSub(first.driverUserId())
+                .orElseThrow().getId().toString();
+        Chauffeur driver = chauffeurRepository.findByUtilisateurId(driverProfileId).orElseThrow();
+        Vehicule otherVehicle = vehiculeRepository.findByImmatriculation(second.vehiclePlate()).orElseThrow();
+        UUID shipmentId = UUID.randomUUID();
+
+        assertThatThrownBy(() -> reservationService.reserve(
+                new ReservationRequest(shipmentId, driver.getId(), otherVehicle.getId())))
+                .isInstanceOf(ResourceConflictException.class)
+                .hasMessageContaining("même transporteur");
+
+        assertThat(reservationRepository.findByShipmentId(shipmentId)).isEmpty();
+        assertThat(chauffeurRepository.findById(driver.getId()).orElseThrow().getDisponible()).isTrue();
+        assertThat(vehiculeRepository.findById(otherVehicle.getId()).orElseThrow().getDisponible()).isTrue();
+    }
+
+    @Test
+    void reserveByResourceRejectsMixedCarriersWithoutBlockingValidRetry() {
+        FleetResource first = newFleet("business-owner-a");
+        FleetResource second = newFleet("business-owner-b");
+        UUID shipmentId = UUID.randomUUID();
+
+        assertThatThrownBy(() -> reservationService.reserveByResource(
+                new ReservationByResourceRequest(shipmentId, first.driverUserId(), second.vehiclePlate())))
+                .isInstanceOf(ResourceConflictException.class)
+                .hasMessageContaining("même transporteur");
+        assertThat(reservationRepository.findByShipmentId(shipmentId)).isEmpty();
+
+        Reservation valid = reservationService.reserveByResource(
+                new ReservationByResourceRequest(shipmentId, first.driverUserId(), first.vehiclePlate()));
+        assertThat(valid.getStatut()).isEqualTo(Reservation.Statut.ACTIVE);
+        assertThat(reservationRepository.findByShipmentId(shipmentId)).hasSize(1);
+    }
 }

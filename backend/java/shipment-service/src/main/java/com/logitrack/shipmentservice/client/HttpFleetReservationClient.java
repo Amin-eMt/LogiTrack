@@ -36,11 +36,15 @@ public class HttpFleetReservationClient implements FleetReservationClient {
         FleetReservationPayload payload = new FleetReservationPayload(shipmentId, driverUserId, vehiclePlate);
         try {
             // Fleet renvoie la réservation créée (avec son id)
-            return restClient.post()
+            ReservationResponse response = restClient.post()
                     .uri(baseUrl + "/api/reservations/by-resource")
                     .body(payload)
                     .retrieve()
-                    .body(UUID.class);
+                    .body(ReservationResponse.class);
+            if (response == null || response.id() == null) {
+                throw new FleetReservationException("Fleet returned a reservation without an id", null);
+            }
+            return response.id();
         } catch (HttpStatusCodeException ex) {
             throw new FleetReservationException(
                     "Réservation flotte refusée : HTTP " + ex.getStatusCode() + " (" + ex.getResponseBodyAsString() + ")", ex);
@@ -48,6 +52,8 @@ public class HttpFleetReservationClient implements FleetReservationClient {
             throw new FleetReservationException("Service flotte injoignable : " + ex.getMessage(), ex);
         }
     }
+
+    private record ReservationResponse(UUID id) { }
 
     @Override
     public void release(UUID shipmentId) {
