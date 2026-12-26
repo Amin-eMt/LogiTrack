@@ -6,6 +6,8 @@ import com.logitrack.identityfleet.domain.Transporteur;
 import com.logitrack.identityfleet.domain.Utilisateur;
 import com.logitrack.identityfleet.domain.Vehicule;
 import com.logitrack.identityfleet.dto.ReservationByResourceRequest;
+import com.logitrack.identityfleet.dto.CarrierOnboardingRequest;
+import com.logitrack.identityfleet.service.CarrierOnboardingService;
 import com.logitrack.identityfleet.dto.ReservationRequest;
 import com.logitrack.identityfleet.exception.ResourceConflictException;
 import com.logitrack.identityfleet.repository.ChauffeurRepository;
@@ -58,11 +60,51 @@ class ReservationServiceTest {
     @Autowired VehiculeRepository vehiculeRepository;
     @Autowired ReservationRepository reservationRepository;
     @Autowired ReservationService reservationService;
+    @Autowired CarrierOnboardingService onboarding;
     @Autowired com.logitrack.identityfleet.service.UtilisateurService utilisateurService;
     @Autowired com.logitrack.identityfleet.service.VehiculeService vehiculeService;
 
     // Le transporteur persisté : ses ressources (chauffeur/véhicule) référencent sa vraie clé.
     private String transporteurId;
+
+    @Test
+    void onboardingLinksVehicleAndDriverToTheSameSubjectAndReservesWithinCapacity() {
+        var request = new CarrierOnboardingRequest("  onb-123  ", 1200);
+        var result = onboarding.onboard("kc-onboarding", "onboarding@test.invalid", "Carrier", request);
+        assertThat(result.immatriculation()).isEqualTo("ONB-123");
+        assertThat(onboarding.onboard("kc-onboarding", "onboarding@test.invalid", "Carrier", request))
+                .isEqualTo(result);
+        assertThat(onboarding.current("kc-onboarding")).isEqualTo(result);
+        var user = utilisateurRepository.findByKeycloakSub("kc-onboarding").orElseThrow();
+        assertThat(chauffeurRepository.findByUtilisateurId(user.getId().toString()).orElseThrow()
+                .getTransporteurId()).isEqualTo(result.carrierId());
+        var vehicle = vehiculeRepository.findById(UUID.fromString(result.vehicleId())).orElseThrow();
+        assertThat(vehicle.getTransporteurId()).isEqualTo(result.carrierId());
+        UUID shipment = UUID.randomUUID();
+        assertThatThrownBy(() -> reservationService.reserveByResource(new ReservationByResourceRequest(
+                shipment, result.subject(), result.immatriculation(), result.subject(), 1201)))
+                .isInstanceOf(ResourceConflictException.class).hasMessageContaining("capacité");
+        assertThat(reservationRepository.findByShipmentId(shipment)).isEmpty();
+        var reservation = reservationService.reserveByResource(new ReservationByResourceRequest(
+                shipment, result.subject(), result.immatriculation(), result.subject(), 1200));
+        assertThat(reservation.getVehiculeId()).isEqualTo(vehicle.getId());
+        assertThatThrownBy(() -> onboarding.onboard("kc-onboarding", "onboarding@test.invalid", "Carrier",
+                new CarrierOnboardingRequest("OTHER-123", 1200)))
+                .isInstanceOf(ResourceConflictException.class);
+    }
+
+    @Test
+    void onboardingRejectsExistingClientAndCannotClaimAnotherVehicle() {
+        utilisateurRepository.save(new Utilisateur("kc-onb-client", "onb-client@test.invalid", null, null,
+                Utilisateur.Role.CLIENT));
+        assertThatThrownBy(() -> onboarding.onboard("kc-onb-client", "onb-client@test.invalid", "Client",
+                new CarrierOnboardingRequest("CLIENT-123", 1000))).isInstanceOf(ResourceConflictException.class);
+        onboarding.onboard("kc-owner", "owner@test.invalid", "Owner", new CarrierOnboardingRequest("OWN-123", 1000));
+        assertThatThrownBy(() -> onboarding.onboard("kc-intruder", "intruder@test.invalid", "Other",
+                new CarrierOnboardingRequest("OWN-123", 1000)))
+                .isInstanceOf(ResourceConflictException.class);
+        assertThat(utilisateurRepository.findByKeycloakSub("kc-intruder")).isEmpty();
+    }
 
     private Chauffeur newChauffeur(String immo, String permis) {
         Utilisateur u = utilisateurRepository.save(
@@ -148,7 +190,7 @@ class ReservationServiceTest {
         UUID shipmentId = UUID.randomUUID();
 
         Reservation r = reservationService.reserveByResource(
-                new ReservationByResourceRequest(shipmentId, f.driverUserId(), f.vehiclePlate(), f.carrierUserId()));
+                new ReservationByResourceRequest(shipmentId, f.driverUserId(), f.vehiclePlate(), f.carrierUserId(), 1000));
         assertThat(r.getStatut()).isEqualTo(Reservation.Statut.ACTIVE);
         assertThat(r.getChauffeurId()).isNotNull();
         assertThat(r.getVehiculeId()).isNotNull();
@@ -156,7 +198,7 @@ class ReservationServiceTest {
         // Deuxième expédition demandant la même ressource -> conflit.
         assertThatThrownBy(() ->
                 reservationService.reserveByResource(
-                        new ReservationByResourceRequest(UUID.randomUUID(), f.driverUserId(), f.vehiclePlate(), f.carrierUserId())))
+                        new ReservationByResourceRequest(UUID.randomUUID(), f.driverUserId(), f.vehiclePlate(), f.carrierUserId(), 1000)))
                 .isInstanceOf(ResourceConflictException.class);
     }
 
@@ -172,14 +214,14 @@ class ReservationServiceTest {
 
         UUID shipmentId = UUID.randomUUID();
         Reservation reservation = reservationService.reserveByResource(new ReservationByResourceRequest(
-                shipmentId, user.getKeycloakSub(), vehicle.getImmatriculation(), user.getKeycloakSub()));
+                shipmentId, user.getKeycloakSub(), vehicle.getImmatriculation(), user.getKeycloakSub(), 1000));
         Chauffeur driver = chauffeurRepository.findByUtilisateurId(user.getId().toString()).orElseThrow();
         assertThat(driver.getTransporteurId()).isEqualTo(carrier.getId().toString());
         assertThat(reservation.getChauffeurId()).isEqualTo(driver.getId());
         assertThat(reservation.getVehiculeId()).isEqualTo(vehicle.getId());
 
         assertThatThrownBy(() -> reservationService.reserveByResource(new ReservationByResourceRequest(
-                UUID.randomUUID(), user.getKeycloakSub(), vehicle.getImmatriculation(), user.getKeycloakSub())))
+                UUID.randomUUID(), user.getKeycloakSub(), vehicle.getImmatriculation(), user.getKeycloakSub(), 1000)))
                 .isInstanceOf(ResourceConflictException.class);
     }
 
@@ -218,7 +260,7 @@ class ReservationServiceTest {
         transporteurRepository.save(new Transporteur(user.getId().toString(), "Rejected carrier", "5500000000"));
         UUID shipmentId = UUID.randomUUID();
         assertThatThrownBy(() -> reservationService.reserveByResource(new ReservationByResourceRequest(
-                shipmentId, user.getKeycloakSub(), other.vehiclePlate(), user.getKeycloakSub())))
+                shipmentId, user.getKeycloakSub(), other.vehiclePlate(), user.getKeycloakSub(), 1000)))
                 .isInstanceOf(ResourceConflictException.class);
         assertThat(reservationRepository.findByShipmentId(shipmentId)).isEmpty();
         assertThat(chauffeurRepository.findByUtilisateurId(user.getId().toString())).isEmpty();
@@ -229,7 +271,7 @@ class ReservationServiceTest {
         FleetResource f = newFleet("sub-check");
         UUID applicationUserId = utilisateurRepository.findByKeycloakSub(f.driverUserId()).orElseThrow().getId();
         assertThatThrownBy(() -> reservationService.reserveByResource(
-                new ReservationByResourceRequest(UUID.randomUUID(), applicationUserId.toString(), f.vehiclePlate(), f.carrierUserId())))
+                new ReservationByResourceRequest(UUID.randomUUID(), applicationUserId.toString(), f.vehiclePlate(), f.carrierUserId(), 1000)))
                 .isInstanceOf(com.logitrack.identityfleet.exception.ResourceNotFoundException.class);
     }
 
@@ -260,13 +302,13 @@ class ReservationServiceTest {
         UUID shipmentId = UUID.randomUUID();
 
         assertThatThrownBy(() -> reservationService.reserveByResource(
-                new ReservationByResourceRequest(shipmentId, first.driverUserId(), second.vehiclePlate(), first.carrierUserId())))
+                new ReservationByResourceRequest(shipmentId, first.driverUserId(), second.vehiclePlate(), first.carrierUserId(), 1000)))
                 .isInstanceOf(ResourceConflictException.class)
                 .hasMessageContaining("même transporteur");
         assertThat(reservationRepository.findByShipmentId(shipmentId)).isEmpty();
 
         Reservation valid = reservationService.reserveByResource(
-                new ReservationByResourceRequest(shipmentId, first.driverUserId(), first.vehiclePlate(), first.carrierUserId()));
+                new ReservationByResourceRequest(shipmentId, first.driverUserId(), first.vehiclePlate(), first.carrierUserId(), 1000));
         assertThat(valid.getStatut()).isEqualTo(Reservation.Statut.ACTIVE);
         assertThat(reservationRepository.findByShipmentId(shipmentId)).hasSize(1);
     }
@@ -278,12 +320,12 @@ class ReservationServiceTest {
         UUID shipmentId = UUID.randomUUID();
         assertThatThrownBy(() -> reservationService.reserveByResource(
                 new ReservationByResourceRequest(shipmentId, other.driverUserId(),
-                        other.vehiclePlate(), offered.carrierUserId())))
+                        other.vehiclePlate(), offered.carrierUserId(), 1000)))
                 .isInstanceOf(ResourceConflictException.class)
                 .hasMessageContaining("offre acceptée");
         assertThat(reservationRepository.findByShipmentId(shipmentId)).isEmpty();
         assertThat(reservationService.reserveByResource(new ReservationByResourceRequest(
-                shipmentId, offered.driverUserId(), offered.vehiclePlate(), offered.carrierUserId())))
+                shipmentId, offered.driverUserId(), offered.vehiclePlate(), offered.carrierUserId(), 1000)))
                 .isNotNull();
     }
 

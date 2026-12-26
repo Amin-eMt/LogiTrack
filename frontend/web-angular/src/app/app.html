@@ -37,6 +37,13 @@
     <main>
       @if (auth.error() && loginAttempted()) { <p role="alert">{{ auth.error() }}</p> }
       @if (section() === 'home') {
+        @if (auth.actor()?.carrier) {
+          <section class="content-card">
+            <h2>Votre véhicule de transport</h2>
+            <p>Complétez ou consultez votre inscription Fleet avant de proposer un transport.</p>
+            <button (click)="navigate('fleet')">Mon inscription et mon véhicule</button>
+          </section>
+        }
         <section class="hero">
           <div class="hero-copy">
             <p class="hero-label"><span class="status-dot"></span> ESPACE LOGISTIQUE</p>

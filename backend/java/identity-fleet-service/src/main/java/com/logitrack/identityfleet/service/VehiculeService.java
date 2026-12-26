@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
+import java.util.Locale;
 
 @Service
 public class VehiculeService {
@@ -30,6 +31,15 @@ public class VehiculeService {
     @Transactional
     public Vehicule create(Vehicule vehicule) {
         FleetMutationAccess.requireNewId(vehicule.getId());
+        if (vehicule.getImmatriculation() == null || vehicule.getImmatriculation().isBlank()
+                || vehicule.getImmatriculation().trim().length() > 20
+                || vehicule.getCapaciteKg() == null || vehicule.getCapaciteKg() <= 0) {
+            throw new IllegalArgumentException("Immatriculation et capacité positive requises");
+        }
+        vehicule.setImmatriculation(vehicule.getImmatriculation().trim().toUpperCase(Locale.ROOT));
+        if (vehiculeRepository.findByImmatriculationIgnoreCase(vehicule.getImmatriculation()).isPresent()) {
+            throw new ResourceConflictException("Cette immatriculation est déjà enregistrée");
+        }
         references.requireCarrier(vehicule.getTransporteurId());
         transporteurs.findByIdForUpdate(UUID.fromString(vehicule.getTransporteurId()))
                 .orElseThrow(() -> new ResourceNotFoundException("Transporteur introuvable"));

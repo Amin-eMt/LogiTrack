@@ -65,8 +65,6 @@ class ShipmentServiceApplicationTests {
 
         AcceptOfferDto acceptance = new AcceptOfferDto();
         acceptance.setOfferId(createdOffer.getId().toString());
-        acceptance.setDriverUserId("carrier-1");
-        acceptance.setVehiclePlate("AA-123");
         long before = shipments.count();
         assignments.acceptOffer(acceptance);
 
@@ -77,7 +75,7 @@ class ShipmentServiceApplicationTests {
     }
 
     @Test
-    void ignoresClientSuppliedVehicleAndDriver() {
+    void resolvesDriverFromTheAcceptedOffer() {
         CreateShipmentRequestDto request = new CreateShipmentRequestDto();
         request.setClientUserId("client-driver-check");
         request.setOrigin("Rabat");
@@ -93,8 +91,6 @@ class ShipmentServiceApplicationTests {
         var createdOffer = offers.create(offer);
         AcceptOfferDto acceptance = new AcceptOfferDto();
         acceptance.setOfferId(createdOffer.getId().toString());
-        acceptance.setDriverUserId("another-user");
-        acceptance.setVehiclePlate("CHECK-1");
         var shipment = assignments.acceptOffer(acceptance);
         assertThat(shipment.getDriverUserId()).isEqualTo("carrier-driver-check");
         assertThat(shipment.getVehiclePlate()).isEqualTo("LOCAL-TEST");
@@ -119,8 +115,6 @@ class ShipmentServiceApplicationTests {
 
         AcceptOfferDto acceptance = new AcceptOfferDto();
         acceptance.setOfferId(createdOffer.getId().toString());
-        acceptance.setDriverUserId("driver-owner");
-        acceptance.setVehiclePlate("TEST-1");
         long before = shipments.count();
         assertThatThrownBy(() -> assignments.acceptOffer(acceptance, "another-client"))
                 .isInstanceOf(AccessDeniedException.class);

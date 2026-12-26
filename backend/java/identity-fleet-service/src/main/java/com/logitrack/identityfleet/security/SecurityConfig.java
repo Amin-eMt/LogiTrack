@@ -64,6 +64,8 @@ public class SecurityConfig {
                                 .anyMatch(a -> a.getAuthority().equals("ROLE_TRACKING-SERVICE"));
                     return new AuthorizationDecision(allowed);
                 })
+                .requestMatchers("/api/transporteurs/onboarding")
+                    .hasAnyRole("TRANSPORTEUR", "CARRIER")
                 .requestMatchers(HttpMethod.POST, "/api/utilisateurs", "/api/transporteurs")
                     .hasAnyRole("ADMIN", "ADMINISTRATEUR")
                 .requestMatchers(HttpMethod.PUT, "/api/utilisateurs/**", "/api/transporteurs/**")

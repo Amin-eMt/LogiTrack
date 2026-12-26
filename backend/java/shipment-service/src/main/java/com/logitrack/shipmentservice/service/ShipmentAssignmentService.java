@@ -122,7 +122,8 @@ public class ShipmentAssignmentService {
         // l'exception FleetReservationException propage le rollback de toute la
         // transaction : offre, demande et expédition reviennent à leur état antérieur.
         UUID shipmentId = shipment.getId();
-        UUID reservationId = fleetReservationClient.reserve(shipmentId, driverUserId, vehiclePlate, offer.getCarrierUserId());
+        UUID reservationId = fleetReservationClient.reserve(shipmentId, driverUserId, vehiclePlate,
+                offer.getCarrierUserId(), request.getWeightKg());
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCompletion(int status) {

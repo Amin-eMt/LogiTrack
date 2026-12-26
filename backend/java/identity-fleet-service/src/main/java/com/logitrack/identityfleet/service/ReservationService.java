@@ -112,6 +112,10 @@ public class ReservationService {
     public Reservation reserveByResource(ReservationByResourceRequest request) {
         Chauffeur chauffeur;
         if (request.getDriverUserId() != null && request.getDriverUserId().equals(request.getCarrierUserId())) {
+            String registeredPlate = vehiclePlateForCarrier(request.getCarrierUserId());
+            if (!registeredPlate.equals(request.getVehiclePlate())) {
+                throw new ResourceConflictException("Le véhicule ne correspond pas au transporteur de l’offre");
+            }
             // Un transporteur peut conduire lui-même. Le verrou évite de créer deux profils
             // techniques lors de réservations simultanées pour le même utilisateur.
             Utilisateur user = utilisateurRepository.findByKeycloakSubForUpdate(request.getDriverUserId())
@@ -138,6 +142,11 @@ public class ReservationService {
         Vehicule vehicule = vehiculeRepository.findByImmatriculation(request.getVehiclePlate())
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Véhicule introuvable pour l'immatriculation " + request.getVehiclePlate()));
+
+        if (request.getWeightKg() == null || request.getWeightKg() <= 0
+                || vehicule.getCapaciteKg() == null || vehicule.getCapaciteKg() < request.getWeightKg()) {
+            throw new ResourceConflictException("La capacité du véhicule est insuffisante pour le poids de la marchandise");
+        }
 
         return reserve(new ReservationRequest(request.getShipmentId(), chauffeur.getId(), vehicule.getId(), request.getCarrierUserId()));
     }

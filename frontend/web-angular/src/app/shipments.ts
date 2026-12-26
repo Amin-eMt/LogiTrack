@@ -95,6 +95,19 @@ export class Shipments implements OnInit {
   protected submit(row: ShipmentRequest) {
     if (!this.price || !this.days) return;
     return this.run(async () => {
+      try {
+        const registration = await firstValueFrom(this.api.carrierRegistration());
+        if (registration.subject !== this.actor().id || !registration.vehicleId) {
+          this.error.set('Complétez votre inscription et votre véhicule dans Flotte avant de proposer une offre.');
+          return;
+        }
+      } catch (error) {
+        if (error instanceof HttpErrorResponse && error.status === 404) {
+          this.error.set('Complétez votre inscription et votre véhicule dans Flotte avant de proposer une offre.');
+          return;
+        }
+        throw error;
+      }
       const offer = await firstValueFrom(this.api.submit(row.id, this.actor().id, this.price!, this.days!));
       this.offers.update(rows => [...rows, offer]);
       this.price = this.days = null;
@@ -129,7 +142,9 @@ export class Shipments implements OnInit {
         401: 'Jeton refusé. Vérifiez votre connexion et les audiences Keycloak.',
         403: 'Vous ne disposez pas des droits nécessaires.',
         404: 'Ressource introuvable. Actualisez les demandes.',
-        409: 'Conflit de réservation ou demande déjà traitée. Actualisez les données.',
+        409: error instanceof HttpErrorResponse && typeof error.error?.message === 'string'
+          && error.error.message.length <= 160 ? error.error.message
+          : 'Conflit de réservation ou demande déjà traitée. Actualisez les données.',
       };
       this.error.set(messages[status] ?? 'Opération non confirmée. Vérifiez les données avant de réessayer.');
     } finally {

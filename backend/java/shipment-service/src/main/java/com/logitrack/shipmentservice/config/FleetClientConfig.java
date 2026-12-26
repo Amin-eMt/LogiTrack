@@ -64,7 +64,7 @@ public class FleetClientConfig {
             }
 
             @Override
-            public UUID reserve(UUID shipmentId, String driverUserId, String vehiclePlate, String carrierUserId) {
+            public UUID reserve(UUID shipmentId, String driverUserId, String vehiclePlate, String carrierUserId, int weightKg) {
                 log.info("Fleet reservation disabled: skip driver/vehicle reservation for shipment {}", shipmentId);
                 return UUID.randomUUID();
             }

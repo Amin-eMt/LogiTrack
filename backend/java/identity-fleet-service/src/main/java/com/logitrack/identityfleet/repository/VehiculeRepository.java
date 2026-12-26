@@ -13,4 +13,5 @@ public interface VehiculeRepository extends JpaRepository<Vehicule, UUID> {
 
     java.util.List<Vehicule> findByTransporteurId(String transporteurId);
     java.util.Optional<Vehicule> findByImmatriculation(String immatriculation);
+    java.util.Optional<Vehicule> findByImmatriculationIgnoreCase(String immatriculation);
 }

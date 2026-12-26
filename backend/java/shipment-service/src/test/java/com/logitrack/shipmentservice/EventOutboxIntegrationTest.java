@@ -70,8 +70,6 @@ class EventOutboxIntegrationTest {
 
         AcceptOfferDto acceptance = new AcceptOfferDto();
         acceptance.setOfferId(createdOffer.getId().toString());
-        acceptance.setDriverUserId("carrier-" + client);
-        acceptance.setVehiclePlate(plate);
         return acceptance;
     }
 
@@ -79,7 +77,7 @@ class EventOutboxIntegrationTest {
     void createRequestThenAcceptOfferWritesThreeEventsToOutbox() {
         // Arrange: mock Fleet to return a reservationId
         Mockito.when(fleet.vehiclePlateForCarrier(Mockito.anyString())).thenReturn("XX-999-YY");
-        Mockito.when(fleet.reserve(Mockito.any(), Mockito.anyString(), Mockito.anyString(), Mockito.anyString()))
+        Mockito.when(fleet.reserve(Mockito.any(), Mockito.anyString(), Mockito.anyString(), Mockito.anyString(), Mockito.anyInt()))
                 .thenReturn(UUID.randomUUID());
 
         // 1. Create shipment request
@@ -102,8 +100,6 @@ class EventOutboxIntegrationTest {
         // 3. Accept offer (triggers OfferAccepted + ShipmentAssigned events + fleet reservation)
         var acceptance = new com.logitrack.shipmentservice.dto.AcceptOfferDto();
         acceptance.setOfferId(createdOffer.getId().toString());
-        acceptance.setDriverUserId("carrier-outbox");
-        acceptance.setVehiclePlate("XX-999-YY");
         assignments.acceptOffer(acceptance);
 
         // Verify 3 events in outbox: ShipmentRequestCreated, OfferAccepted, ShipmentAssigned
@@ -119,6 +115,9 @@ class EventOutboxIntegrationTest {
 
         assertThat(events.get(2).getEventType()).isEqualTo("ShipmentAssigned");
         assertThat(events.get(2).getCorrelationId()).isNotNull(); // shipmentId
+        assertThat(events.get(2).getPayload()).contains("\"driverUserId\":\"carrier-outbox\"");
+        Mockito.verify(fleet).reserve(Mockito.any(), Mockito.eq("carrier-outbox"),
+                Mockito.eq("XX-999-YY"), Mockito.eq("carrier-outbox"), Mockito.eq(50));
 
         // All events should have proper payload structure
         for (EventOutbox e : events) {

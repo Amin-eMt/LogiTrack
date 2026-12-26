@@ -25,7 +25,7 @@ wait_for "$KC/.well-known/openid-configuration"
 wait_for "$FLEET/actuator/health"
 wait_for "$SHIP/actuator/health"
 user_token() {
-    printf 'grant_type=password&client_id=demo-cli&username=%s&password=%s&scope=openid' "$1" "$DEMO_USER_PASSWORD" |
+    printf 'grant_type=password&client_id=demo-cli&username=%s&password=%s&scope=openid%%20email%%20profile' "$1" "$DEMO_USER_PASSWORD" |
         curl -fsS --max-time 15 "$KC/protocol/openid-connect/token" \
             -H 'Content-Type: application/x-www-form-urlencoded' --data-binary @- |
         jq -er '.access_token'
@@ -49,7 +49,6 @@ expect_http() {
     echo "[OK] HTTP $expected: $url"
 }
 CLIENT_TOKEN=$(user_token client-demo-001)
-ADMIN_TOKEN=$(user_token admin-demo-001)
 CARRIER_TOKEN=$(user_token carrier-demo-001)
 TRACKING_TOKEN=$(service_token tracking-service "$DEMO_TRACKING_SECRET")
 FLEET_SERVICE_TOKEN=$(service_token shipment-service "$DEMO_SHIPMENT_SECRET")
@@ -67,29 +66,12 @@ if [[ "${1:-}" != "--fleet-only" && -f target/demo-jwt-result.json ]]; then
         "$FLEET/api/reservations/$OLD_SHIPMENT/release" -H "Authorization: Bearer $FLEET_SERVICE_TOKEN")
     [[ "$OLD_STATUS" == 204 || "$OLD_STATUS" == 404 ]] || { echo "Previous demo release failed: $OLD_STATUS" >&2; exit 1; }
 fi
-profile() {
-    local sub=$1 role=$2 email=$3 found
-    found=$(get "$FLEET/api/utilisateurs" "$ADMIN_TOKEN" | jq -r --arg sub "$sub" '.[] | select(.keycloakSub == $sub) | .id')
-    if [[ -z "$found" ]]; then
-        post "$FLEET/api/utilisateurs" "$ADMIN_TOKEN" \
-            "$(jq -nc --arg sub "$sub" --arg role "$role" --arg email "$email" '{keycloakSub:$sub,role:$role,email:$email}')" | jq -er '.id'
-    else printf '%s' "$found"; fi
-}
-CARRIER_PROFILE=$(profile "$CARRIER_SUB" TRANSPORTEUR carrier@demo.invalid)
-CARRIER_ID=$(get "$FLEET/api/transporteurs" "$CARRIER_TOKEN" | jq -r --arg id "$CARRIER_PROFILE" '.[] | select(.utilisateurId == $id) | .id')
-if [[ -z "$CARRIER_ID" ]]; then
-    CARRIER_ID=$(post "$FLEET/api/transporteurs" "$ADMIN_TOKEN" \
-        "$(jq -nc --arg id "$CARRIER_PROFILE" '{utilisateurId:$id,nomEntreprise:"Demo Carrier"}')" | jq -er '.id')
-fi
-VEHICLES=$(get "$FLEET/api/vehicules/transporteur/$CARRIER_ID" "$CARRIER_TOKEN")
-COUNT=$(jq -r 'length' <<<"$VEHICLES")
-[[ "$COUNT" -le 1 ]] || { echo 'Plusieurs véhicules pour le transporteur de démo' >&2; exit 1; }
-if [[ "$COUNT" == 0 ]]; then
-    VEHICLES=$(post "$FLEET/api/vehicules" "$CARRIER_TOKEN" \
-        "$(jq -nc --arg cid "$CARRIER_ID" '{transporteurId:$cid,immatriculation:"DEMO-CARRIER-001",capaciteKg:1000,disponible:true}')" | jq -c '[.]')
-fi
-PLATE=$(jq -er '.[0].immatriculation' <<<"$VEHICLES")
-VEHICLE_ID=$(jq -er '.[0].id' <<<"$VEHICLES")
+ONBOARDING=$(post "$FLEET/api/transporteurs/onboarding" "$CARRIER_TOKEN" \
+    '{"immatriculation":"DEMO-CARRIER-001","capaciteKg":1000}')
+CARRIER_ID=$(jq -er '.carrierId' <<<"$ONBOARDING")
+VEHICLE_ID=$(jq -er '.vehicleId' <<<"$ONBOARDING")
+PLATE=$(jq -er '.immatriculation' <<<"$ONBOARDING")
+jq -e --arg sub "$CARRIER_SUB" '.subject == $sub' <<<"$ONBOARDING" >/dev/null
 if [[ "${1:-}" == "--fleet-only" ]]; then
     printf 'Chauffeur (sub Keycloak) %s\nImmatriculation %s\n' "$DRIVER_SUB" "$PLATE"
     exit 0
@@ -105,7 +87,7 @@ SHIPMENT_ID=$(jq -er '.id' <<<"$SHIPMENT")
 jq -e --arg sub "$DRIVER_SUB" '.status == "ASSIGNED" and .driverUserId == $sub' <<<"$SHIPMENT" >/dev/null
 RESERVATION=$(get "$FLEET/api/reservations/$SHIPMENT_ID" "$FLEET_SERVICE_TOKEN")
 RESERVATION_ID=$(jq -er '.id' <<<"$RESERVATION")
-DRIVER_ID=$(get "$FLEET/api/chauffeurs" "$CARRIER_TOKEN" | jq -er --arg id "$CARRIER_PROFILE" '.[] | select(.utilisateurId == $id) | .id')
+DRIVER_ID=$(get "$FLEET/api/chauffeurs/transporteur/$CARRIER_ID" "$CARRIER_TOKEN" | jq -er 'if length == 1 then .[0].id else error("Profil de conduite ambigu") end')
 jq -e --arg sid "$SHIPMENT_ID" --arg did "$DRIVER_ID" --arg vid "$VEHICLE_ID" \
     '.shipmentId == $sid and .chauffeurId == $did and .vehiculeId == $vid and .statut == "ACTIVE"' <<<"$RESERVATION" >/dev/null
 expect_http 401 "$SHIP/internal/shipments/$SHIPMENT_ID/assignment"

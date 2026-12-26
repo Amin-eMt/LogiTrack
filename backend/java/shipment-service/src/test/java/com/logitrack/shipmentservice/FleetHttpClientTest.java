@@ -69,9 +69,10 @@ class FleetHttpClientTest {
         server.expect(requestTo("http://fleet/api/reservations/by-resource"))
                 .andExpect(jsonPath("$.carrierUserId").value("carrier-sub"))
                 .andExpect(jsonPath("$.driverUserId").value("driver-sub"))
+                .andExpect(jsonPath("$.weightKg").value(1000))
                 .andRespond(withSuccess("{\"id\":\"" + id + "\",\"statut\":\"ACTIVE\"}", MediaType.APPLICATION_JSON));
         var client = new HttpFleetReservationClient(builder.build(), "http://fleet");
-        assertThat(client.reserve(UUID.randomUUID(), "driver-sub", "DEMO", "carrier-sub")).isEqualTo(id);
+        assertThat(client.reserve(UUID.randomUUID(), "driver-sub", "DEMO", "carrier-sub", 1000)).isEqualTo(id);
         server.verify();
     }
 
@@ -82,7 +83,7 @@ class FleetHttpClientTest {
         server.expect(requestTo("http://fleet/api/reservations/by-resource"))
                 .andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
         var client = new HttpFleetReservationClient(builder.build(), "http://fleet");
-        assertThatThrownBy(() -> client.reserve(UUID.randomUUID(), "driver-sub", "DEMO", "carrier-sub"))
+        assertThatThrownBy(() -> client.reserve(UUID.randomUUID(), "driver-sub", "DEMO", "carrier-sub", 1000))
                 .isInstanceOf(FleetReservationException.class);
         server.verify();
     }
@@ -94,7 +95,7 @@ class FleetHttpClientTest {
         server.expect(requestTo("http://fleet/api/reservations/by-resource"))
                 .andRespond(withStatus(HttpStatus.CONFLICT));
         var client = new HttpFleetReservationClient(builder.build(), "http://fleet");
-        assertThatThrownBy(() -> client.reserve(UUID.randomUUID(), "carrier-sub", "DEMO", "carrier-sub"))
+        assertThatThrownBy(() -> client.reserve(UUID.randomUUID(), "carrier-sub", "DEMO", "carrier-sub", 1000))
                 .isInstanceOf(com.logitrack.shipmentservice.exception.ResourceConflictException.class);
         server.verify();
     }
@@ -106,7 +107,7 @@ class FleetHttpClientTest {
         server.expect(requestTo("http://fleet/api/reservations/by-resource"))
                 .andRespond(withStatus(HttpStatus.UNAUTHORIZED));
         var client = new HttpFleetReservationClient(builder.build(), "http://fleet");
-        assertThatThrownBy(() -> client.reserve(UUID.randomUUID(), "driver-sub", "DEMO", "carrier-sub"))
+        assertThatThrownBy(() -> client.reserve(UUID.randomUUID(), "driver-sub", "DEMO", "carrier-sub", 1000))
                 .isInstanceOf(FleetReservationException.class);
         server.verify();
     }

@@ -128,6 +128,42 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/Transporteur' }
         '400': { $ref: '#/components/responses/ValidationError' }
+  /api/transporteurs/onboarding:
+    get:
+      tags: [Transporteurs]
+      operationId: getMyCarrierRegistration
+      description: Profil et véhicule du transporteur identifié par le sub du jeton.
+      responses:
+        '200':
+          description: Profil courant
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CarrierRegistration' }
+        '403': { description: Rôle transporteur requis }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Transporteurs]
+      operationId: registerMyCarrierVehicle
+      description: Crée ou relie le profil et son unique véhicule au sub Keycloak authentifié. Une répétition identique est idempotente.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [immatriculation, capaciteKg]
+              properties:
+                immatriculation: { type: string, minLength: 1, maxLength: 20 }
+                capaciteKg: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: Profil et véhicule enregistrés
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CarrierRegistration' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { description: Rôle transporteur et identité Keycloak requis }
+        '409': { $ref: '#/components/responses/Conflict' }
   /api/transporteurs/{id}:
     get:
       tags: [Transporteurs]
@@ -473,11 +509,6 @@ paths:
         et réservation flotte (chauffeur + véhicule) auprès d'Identity & Fleet.
         Si la réservation échoue, toute l'opération est annulée (rollback transactionnel).
       parameters: [ { $ref: '#/components/parameters/OfferPathId' } ]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/AcceptOfferDto' }
       responses:
         '200': { $ref: '#/components/responses/Shipment' }
         '400': { $ref: '#/components/responses/ValidationError' }
@@ -646,7 +677,8 @@ components:
         carrierUserId: { type: string, description: sub Keycloak du transporteur de l'offre persistée }
         driverUserId: { type: string, description: sub Keycloak du chauffeur }
         vehiclePlate: { type: string, description: = immatriculation du véhicule }
-      required: [shipmentId, driverUserId, vehiclePlate, carrierUserId]
+        weightKg: { type: integer, minimum: 1, description: Poids de la demande persistée }
+      required: [shipmentId, driverUserId, vehiclePlate, carrierUserId, weightKg]
 
     ShipmentRequestDto:
       type: object
@@ -692,13 +724,18 @@ components:
         estimatedDeliveryDays: { type: integer, exclusiveMinimum: 0 }
       required: [carrierUserId, requestId, price, estimatedDeliveryDays]
 
-    AcceptOfferDto:
+    CarrierRegistration:
       type: object
       properties:
-        offerId: { type: string, description: Rempli depuis le chemin ; présent pour info }
-        driverUserId: { type: string }
-        vehiclePlate: { type: string }
-      required: [driverUserId, vehiclePlate]
+        subject: { type: string, description: Sub Keycloak du transporteur et chauffeur }
+        carrierId: { type: string, format: uuid }
+        vehicleId: { type: string, format: uuid, nullable: true }
+        immatriculation: { type: string, nullable: true }
+      required: [subject, carrierId]
+
+    AcceptOfferDto:
+      type: object
+      description: L'identifiant de l'offre vient du chemin. Shipment résout le véhicule et le chauffeur auprès de Fleet.
 
     ShipmentDto:
       type: object

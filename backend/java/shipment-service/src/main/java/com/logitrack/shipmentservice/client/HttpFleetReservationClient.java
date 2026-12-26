@@ -46,7 +46,7 @@ public class HttpFleetReservationClient implements FleetReservationClient {
             return vehicle.vehiclePlate();
         } catch (HttpStatusCodeException ex) {
             if (ex.getStatusCode().value() == 404 || ex.getStatusCode().value() == 409) {
-                throw new ResourceConflictException("Le transporteur ne dispose pas d’un véhicule unique disponible", ex);
+                throw new ResourceConflictException("Le transporteur doit avoir un seul véhicule disponible. Vérifiez son inscription Fleet.", ex);
             }
             throw new FleetReservationException("Impossible de consulter la flotte", ex);
         } catch (RestClientException ex) {
@@ -55,8 +55,8 @@ public class HttpFleetReservationClient implements FleetReservationClient {
     }
 
     @Override
-    public UUID reserve(UUID shipmentId, String driverUserId, String vehiclePlate, String carrierUserId) {
-        FleetReservationPayload payload = new FleetReservationPayload(shipmentId, driverUserId, vehiclePlate, carrierUserId);
+    public UUID reserve(UUID shipmentId, String driverUserId, String vehiclePlate, String carrierUserId, int weightKg) {
+        FleetReservationPayload payload = new FleetReservationPayload(shipmentId, driverUserId, vehiclePlate, carrierUserId, weightKg);
         try {
             // Fleet renvoie la réservation créée (avec son id)
             ReservationResponse response = restClient.post()
@@ -70,10 +70,10 @@ public class HttpFleetReservationClient implements FleetReservationClient {
             return response.id();
         } catch (HttpStatusCodeException ex) {
             if (ex.getStatusCode().value() == 409) {
-                throw new ResourceConflictException("Ressource flotte déjà réservée ou incompatible", ex);
+                throw new ResourceConflictException("Véhicule ou chauffeur déjà réservé, ou capacité du véhicule insuffisante", ex);
             }
             throw new FleetReservationException(
-                    "Réservation flotte refusée : HTTP " + ex.getStatusCode() + " (" + ex.getResponseBodyAsString() + ")", ex);
+                    "Réservation flotte refusée : HTTP " + ex.getStatusCode(), ex);
         } catch (RestClientException ex) {
             throw new FleetReservationException("Service flotte injoignable : " + ex.getMessage(), ex);
         }

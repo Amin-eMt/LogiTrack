@@ -3,6 +3,7 @@ package com.logitrack.identityfleet.config;
 import com.logitrack.identityfleet.exception.ResourceConflictException;
 import com.logitrack.identityfleet.exception.ResourceNotFoundException;
 import org.springframework.http.HttpStatus;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -38,6 +39,11 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ResourceConflictException.class)
     public ResponseEntity<Map<String, Object>> conflict(ResourceConflictException ex) {
         return build(HttpStatus.CONFLICT, ex.getMessage());
+    }
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<Map<String, Object>> duplicate(DataIntegrityViolationException ex) {
+        return build(HttpStatus.CONFLICT, "Une ressource avec ces identifiants existe déjà");
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

@@ -1,6 +1,9 @@
 package com.logitrack.identityfleet;
 
 import com.logitrack.identityfleet.controller.ReservationController;
+import com.logitrack.identityfleet.controller.CarrierOnboardingController;
+import com.logitrack.identityfleet.service.CarrierOnboardingService;
+import com.logitrack.identityfleet.dto.CarrierOnboardingRequest;
 import com.logitrack.identityfleet.security.SecurityConfig;
 import com.logitrack.identityfleet.service.ReservationService;
 import com.logitrack.identityfleet.dto.ReservationByResourceRequest;
@@ -29,7 +32,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest(ReservationController.class)
+@WebMvcTest({ReservationController.class, CarrierOnboardingController.class})
 @AutoConfigureMockMvc
 @Import(SecurityConfig.class)
 @TestPropertySource(properties = "security.oauth2.enabled=true")
@@ -37,21 +40,40 @@ class ReservationAuthorizationTest {
 
     @Autowired MockMvc mvc;
     @MockitoBean ReservationService reservationService;
+    @MockitoBean CarrierOnboardingService onboarding;
     @MockitoBean JwtDecoder jwtDecoder;
 
     @BeforeEach
     void configureDecoder() {
         when(jwtDecoder.decode(anyString())).thenAnswer(invocation -> {
             String token = invocation.getArgument(0);
-            String role = token.equals("service-token") || token.equals("other-token")
-                    ? "tracking-service" : "client";
+            String role = token.equals("carrier-token") ? "carrier" :
+                    token.equals("service-token") || token.equals("other-token") ? "tracking-service" : "client";
             return Jwt.withTokenValue(token)
                     .header("alg", "none")
                     .subject("test-subject")
+                    .claim("email", "carrier@test.invalid")
                     .claim("azp", token.equals("service-token") ? "shipment-service" : "demo-cli")
                     .claim("realm_access", Map.of("roles", List.of(role)))
                     .build();
         });
+    }
+
+    @Test
+    void onboardingRequiresCarrierAndUsesTokenIdentity() throws Exception {
+        String body = "{\"immatriculation\":\"AB-123\",\"capaciteKg\":1000}";
+        String url = "/api/transporteurs/onboarding";
+        mvc.perform(post(url).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post(url).header("Authorization", "Bearer client-token")
+                .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isForbidden());
+        mvc.perform(post(url).header("Authorization", "Bearer carrier-token")
+                .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isOk());
+        verify(onboarding).onboard("test-subject", "carrier@test.invalid", null,
+                new CarrierOnboardingRequest("AB-123", 1000));
+        mvc.perform(post(url).header("Authorization", "Bearer carrier-token")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"immatriculation\":\"\",\"capaciteKg\":0}"))
+                .andExpect(status().isBadRequest());
     }
 
     @Test
@@ -81,7 +103,7 @@ class ReservationAuthorizationTest {
         String byId = "{\"shipmentId\":\"" + shipment + "\",\"chauffeurId\":\"" + driver
                 + "\",\"vehiculeId\":\"" + vehicle + "\"";
         String byResource = "{\"shipmentId\":\"" + shipment
-                + "\",\"driverUserId\":\"driver-sub\",\"vehiclePlate\":\"PLATE\"";
+                + "\",\"driverUserId\":\"driver-sub\",\"vehiclePlate\":\"PLATE\",\"weightKg\":1000";
         for (var entry : Map.of("/api/reservations", byId,
                 "/api/reservations/by-resource", byResource).entrySet()) {
             mvc.perform(post(entry.getKey()).header("Authorization", "Bearer service-token")

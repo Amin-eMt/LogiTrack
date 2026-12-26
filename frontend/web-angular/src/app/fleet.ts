@@ -4,10 +4,10 @@ import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import { apiBase } from './runtime';
 
-interface User { id: string; keycloakSub: string; role: string }
 interface Carrier { id: string; utilisateurId: string; nomEntreprise: string }
 interface Driver { id: string; utilisateurId: string; permis: string; disponible: boolean }
 interface Vehicle { id: string; immatriculation: string; capaciteKg: number; disponible: boolean }
+interface CarrierRegistration { subject: string; carrierId: string; vehicleId: string | null; immatriculation: string | null }
 
 @Component({
   selector: 'app-fleet',
@@ -32,11 +32,22 @@ interface Vehicle { id: string; immatriculation: string; capaciteKg: number; dis
         </label>
       </section>
     }
+    @if (registrationRequired() && !actor().admin) {
+      <section class="content-card">
+        <h2>Inscription du transporteur</h2>
+        <p>Enregistrez votre véhicule personnel pour proposer des transports.</p>
+        <form class="stack-form" #registrationForm="ngForm" (ngSubmit)="register()">
+          <label>Immatriculation<input name="registrationPlate" [(ngModel)]="plate" required maxlength="20"></label>
+          <label>Capacité maximale (kg)<input type="number" name="registrationCapacity" [(ngModel)]="capacity" required min="1" step="1"></label>
+          <button [disabled]="busy() || registrationForm.invalid">Enregistrer mon véhicule</button>
+        </form>
+      </section>
+    }
     @if (carrierId()) {
       <div class="two-columns">
         <section class="content-card">
           <div class="line"><h2>Profils de conduite</h2><span class="badge">{{ drivers().length }}</span></div>
-          <p class="muted">Le transporteur conduit lui-même. Son profil de conduite est créé à la première affectation.</p>
+          <p class="muted">Le transporteur conduit lui-même avec son compte Keycloak.</p>
           @for (driver of drivers(); track driver.id) {
             <article class="resource">
               <strong>Permis {{ driver.permis || 'non renseigné' }}</strong>
@@ -60,7 +71,7 @@ interface Vehicle { id: string; immatriculation: string; capaciteKg: number; dis
               </button>
             </article>
           } @empty { <p class="muted">Aucun véhicule pour ce transporteur.</p> }
-          @if (vehicles().length === 0) {
+          @if (vehicles().length === 0 && actor().admin) {
           <form class="stack-form" #vehicleForm="ngForm" (ngSubmit)="addVehicle()">
             <h3>Ajouter un véhicule</h3>
             <label>Immatriculation<input name="plate" [(ngModel)]="plate" required maxlength="20"></label>
@@ -72,8 +83,6 @@ interface Vehicle { id: string; immatriculation: string; capaciteKg: number; dis
           }
         </section>
       </div>
-    } @else if (!busy() && !actor().admin && !error()) {
-      <section class="content-card"><p>Aucun profil transporteur associé à ce compte.</p></section>
     }
   `,
 })
@@ -87,6 +96,7 @@ export class Fleet implements OnInit {
   protected readonly carrierId = signal('');
   protected readonly drivers = signal<Driver[]>([]);
   protected readonly vehicles = signal<Vehicle[]>([]);
+  protected readonly registrationRequired = signal(false);
   protected plate = '';
   protected capacity: number | null = null;
 
@@ -97,19 +107,41 @@ export class Fleet implements OnInit {
       this.carrierId.set('');
       this.drivers.set([]);
       this.vehicles.set([]);
+      this.registrationRequired.set(false);
       if (this.actor().admin) {
         this.carriers.set(await firstValueFrom(this.http.get<Carrier[]>(apiBase + '/api/transporteurs')));
       } else {
-        const users = await firstValueFrom(this.http.get<User[]>(apiBase + '/api/utilisateurs'));
-        const user = users.find(u => u.keycloakSub === this.actor().id);
-        if (!user) return;
-        const matches = await firstValueFrom(this.http.get<Carrier[]>(apiBase + '/api/transporteurs/utilisateur/' + encodeURIComponent(user.id)));
-        const carrier = matches.find(item => item.utilisateurId === user.id);
-        if (!carrier) return;
-        this.carriers.set([carrier]);
-        this.carrierId.set(carrier.id);
+        let registration: CarrierRegistration;
+        try {
+          registration = await firstValueFrom(this.http.get<CarrierRegistration>(apiBase + '/api/transporteurs/onboarding'));
+        } catch (error) {
+          if (error instanceof HttpErrorResponse && error.status === 404) {
+            this.registrationRequired.set(true);
+            return;
+          }
+          throw error;
+        }
+        if (registration.subject !== this.actor().id) throw new Error('Identité incohérente');
+        this.carrierId.set(registration.carrierId);
+        this.registrationRequired.set(!registration.vehicleId);
         await this.loadResources();
       }
+    });
+  }
+
+  protected register() {
+    if (!this.plate.trim() || !this.capacity || !Number.isInteger(this.capacity)) return;
+    return this.run(async () => {
+      const result = await firstValueFrom(this.http.post<CarrierRegistration>(apiBase + '/api/transporteurs/onboarding', {
+        immatriculation: this.plate.trim(), capaciteKg: this.capacity,
+      }));
+      if (result.subject !== this.actor().id || !result.vehicleId) throw new Error('Inscription non confirmée');
+      this.carrierId.set(result.carrierId);
+      this.registrationRequired.set(false);
+      this.plate = '';
+      this.capacity = null;
+      this.notice.set('Votre véhicule est enregistré.');
+      await this.loadResources();
     });
   }
 

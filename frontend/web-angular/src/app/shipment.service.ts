@@ -31,6 +31,12 @@ export interface Assignment {
   status: string;
 }
 
+export interface CarrierRegistration {
+  subject: string;
+  carrierId: string;
+  vehicleId: string | null;
+}
+
 @Injectable({ providedIn: 'root' })
 export class ShipmentService {
   private readonly http = inject(HttpClient);
@@ -50,6 +56,10 @@ export class ShipmentService {
     return this.http.get<Offer[]>(this.requests + '/' + requestId + '/offers');
   }
 
+  carrierRegistration() {
+    return this.http.get<CarrierRegistration>(apiBase + '/api/transporteurs/onboarding');
+  }
+
   submit(requestId: string, carrierUserId: string, price: number, estimatedDeliveryDays: number) {
     return this.http.post<Offer>(this.requests + '/' + requestId + '/offers', {
       requestId, carrierUserId, price, estimatedDeliveryDays,
@@ -57,7 +67,7 @@ export class ShipmentService {
   }
 
   accept(offerId: string) {
-    return this.http.post<Assignment>(this.base + '/offers/' + offerId + '/accept', {});
+    return this.http.post<Assignment>(this.base + '/offers/' + offerId + '/accept', null);
   }
 
   assignment(requestId: string) {
