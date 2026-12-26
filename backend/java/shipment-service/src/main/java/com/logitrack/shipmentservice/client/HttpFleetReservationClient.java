@@ -1,5 +1,6 @@
 package com.logitrack.shipmentservice.client;
 
+import com.logitrack.shipmentservice.exception.ResourceConflictException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -31,6 +32,28 @@ public class HttpFleetReservationClient implements FleetReservationClient {
         this.baseUrl = baseUrl;
     }
 
+    private record CarrierVehicle(String vehiclePlate) { }
+
+    @Override
+    public String vehiclePlateForCarrier(String carrierUserId) {
+        try {
+            CarrierVehicle vehicle = restClient.get()
+                    .uri(baseUrl + "/api/reservations/vehicle-by-carrier/{carrierUserId}", carrierUserId)
+                    .retrieve().body(CarrierVehicle.class);
+            if (vehicle == null || vehicle.vehiclePlate() == null || vehicle.vehiclePlate().isBlank()) {
+                throw new FleetReservationException("Fleet returned no vehicle plate");
+            }
+            return vehicle.vehiclePlate();
+        } catch (HttpStatusCodeException ex) {
+            if (ex.getStatusCode().value() == 404 || ex.getStatusCode().value() == 409) {
+                throw new ResourceConflictException("Le transporteur ne dispose pas d’un véhicule unique disponible", ex);
+            }
+            throw new FleetReservationException("Impossible de consulter la flotte", ex);
+        } catch (RestClientException ex) {
+            throw new FleetReservationException("Service flotte injoignable", ex);
+        }
+    }
+
     @Override
     public UUID reserve(UUID shipmentId, String driverUserId, String vehiclePlate, String carrierUserId) {
         FleetReservationPayload payload = new FleetReservationPayload(shipmentId, driverUserId, vehiclePlate, carrierUserId);
@@ -46,6 +69,9 @@ public class HttpFleetReservationClient implements FleetReservationClient {
             }
             return response.id();
         } catch (HttpStatusCodeException ex) {
+            if (ex.getStatusCode().value() == 409) {
+                throw new ResourceConflictException("Ressource flotte déjà réservée ou incompatible", ex);
+            }
             throw new FleetReservationException(
                     "Réservation flotte refusée : HTTP " + ex.getStatusCode() + " (" + ex.getResponseBodyAsString() + ")", ex);
         } catch (RestClientException ex) {

@@ -63,7 +63,7 @@ class FleetReservationRollbackTest {
         registry.add("spring.jpa.hibernate.ddl-auto", () -> "none");
     }
 
-    private AcceptOfferDto offerForRequest(String client, String driver, String plate) {
+    private AcceptOfferDto offerForRequest(String client, String plate) {
         CreateShipmentRequestDto req = new CreateShipmentRequestDto();
         req.setClientUserId(client);
         req.setOrigin("Rabat");
@@ -81,15 +81,16 @@ class FleetReservationRollbackTest {
 
         AcceptOfferDto acceptance = new AcceptOfferDto();
         acceptance.setOfferId(createdOffer.getId().toString());
-        acceptance.setDriverUserId(driver);
+        acceptance.setDriverUserId("carrier-" + client);
         acceptance.setVehiclePlate(plate);
         return acceptance;
     }
 
     @Test
     void acceptReservesFleetThenPersistsShipment() {
-        AcceptOfferDto acceptance = offerForRequest("client-a", "driver-1", "AA-1");
+        AcceptOfferDto acceptance = offerForRequest("client-a", "AA-1");
         Mockito.reset(fleet);
+        Mockito.when(fleet.vehiclePlateForCarrier(Mockito.anyString())).thenReturn("AA-1");
         Mockito.when(fleet.reserve(Mockito.any(), Mockito.anyString(), Mockito.anyString(), Mockito.anyString()))
                 .thenReturn(UUID.randomUUID());
         long before = shipments.count();
@@ -98,15 +99,16 @@ class FleetReservationRollbackTest {
 
         // La réservation a bien été demandée pour l'expédition créée.
         UUID shippedId = shipments.findAll().get((int) (shipments.count() - 1)).getId();
-        Mockito.verify(fleet).reserve(shippedId, "driver-1", "AA-1", "carrier-client-a");
+        Mockito.verify(fleet).reserve(shippedId, "carrier-client-a", "AA-1", "carrier-client-a");
         // ...et l'expédition est bien persistée (un de plus).
         assertThat(shipments.count()).isEqualTo(before + 1);
     }
 
     @Test
     void failedReservationRollsBackTheWholeAcceptance() {
-        AcceptOfferDto acceptance = offerForRequest("client-b", "driver-2", "BB-2");
+        AcceptOfferDto acceptance = offerForRequest("client-b", "BB-2");
         Mockito.reset(fleet);
+        Mockito.when(fleet.vehiclePlateForCarrier(Mockito.anyString())).thenReturn("BB-2");
         Mockito.doThrow(new FleetReservationException("chauffeur déjà réservé"))
                 .when(fleet).reserve(Mockito.any(), Mockito.anyString(), Mockito.anyString(), Mockito.anyString());
         long before = shipments.count();
@@ -121,10 +123,11 @@ class FleetReservationRollbackTest {
 
     @Test
     void failureAfterFleetReserveReleasesReservationAndRollsBackShipment() {
-        AcceptOfferDto acceptance = offerForRequest("client-c", "driver-3", "CC-3");
+        AcceptOfferDto acceptance = offerForRequest("client-c", "CC-3");
         UUID offerId = UUID.fromString(acceptance.getOfferId());
         UUID requestId = offers.findById(offerId).getRequestId();
         Mockito.reset(fleet, events);
+        Mockito.when(fleet.vehiclePlateForCarrier(Mockito.anyString())).thenReturn("CC-3");
         Mockito.when(fleet.reserve(Mockito.any(), Mockito.anyString(), Mockito.anyString(), Mockito.anyString()))
                 .thenReturn(UUID.randomUUID());
         Mockito.doAnswer(invocation -> {
@@ -140,7 +143,7 @@ class FleetReservationRollbackTest {
                 .isInstanceOf(IllegalStateException.class);
 
         var shipmentId = org.mockito.ArgumentCaptor.forClass(UUID.class);
-        Mockito.verify(fleet).reserve(shipmentId.capture(), Mockito.eq("driver-3"), Mockito.eq("CC-3"), Mockito.eq("carrier-client-c"));
+        Mockito.verify(fleet).reserve(shipmentId.capture(), Mockito.eq("carrier-client-c"), Mockito.eq("CC-3"), Mockito.eq("carrier-client-c"));
         Mockito.verify(fleet).release(shipmentId.getValue());
         assertThat(shipments.count()).isEqualTo(before);
         assertThat(requests.findById(requestId).getStatus()).isEqualTo("OPEN");

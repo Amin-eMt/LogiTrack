@@ -1,16 +1,11 @@
 package com.logitrack.shipmentservice.dto;
 
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
-
 public class AcceptOfferDto {
 
     private String offerId;
 
-    @NotBlank
     private String driverUserId;
 
-    @NotBlank
     private String vehiclePlate;
 
     public String getOfferId() {

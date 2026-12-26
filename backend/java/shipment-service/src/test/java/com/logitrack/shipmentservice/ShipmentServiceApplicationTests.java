@@ -65,14 +65,39 @@ class ShipmentServiceApplicationTests {
 
         AcceptOfferDto acceptance = new AcceptOfferDto();
         acceptance.setOfferId(createdOffer.getId().toString());
-        acceptance.setDriverUserId("driver-1");
+        acceptance.setDriverUserId("carrier-1");
         acceptance.setVehiclePlate("AA-123");
+        long before = shipments.count();
         assignments.acceptOffer(acceptance);
 
         // L'offre est déjà acceptée : le second appel doit être un conflit métier.
         assertThatThrownBy(() -> assignments.acceptOffer(acceptance))
                 .isInstanceOf(ResourceConflictException.class);
-        assertThat(shipments.count()).isEqualTo(1);
+        assertThat(shipments.count()).isEqualTo(before + 1);
+    }
+
+    @Test
+    void ignoresClientSuppliedVehicleAndDriver() {
+        CreateShipmentRequestDto request = new CreateShipmentRequestDto();
+        request.setClientUserId("client-driver-check");
+        request.setOrigin("Rabat");
+        request.setDestination("Casablanca");
+        request.setGoodsDescription("Parcel");
+        request.setWeightKg(10);
+        var createdRequest = requests.create(request);
+        CreateOfferDto offer = new CreateOfferDto();
+        offer.setRequestId(createdRequest.getId().toString());
+        offer.setCarrierUserId("carrier-driver-check");
+        offer.setPrice(new BigDecimal("100.00"));
+        offer.setEstimatedDeliveryDays(1);
+        var createdOffer = offers.create(offer);
+        AcceptOfferDto acceptance = new AcceptOfferDto();
+        acceptance.setOfferId(createdOffer.getId().toString());
+        acceptance.setDriverUserId("another-user");
+        acceptance.setVehiclePlate("CHECK-1");
+        var shipment = assignments.acceptOffer(acceptance);
+        assertThat(shipment.getDriverUserId()).isEqualTo("carrier-driver-check");
+        assertThat(shipment.getVehiclePlate()).isEqualTo("LOCAL-TEST");
     }
 
     @Test

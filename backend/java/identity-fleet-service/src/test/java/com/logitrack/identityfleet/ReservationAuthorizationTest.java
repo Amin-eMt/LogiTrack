@@ -67,6 +67,12 @@ class ReservationAuthorizationTest {
                 .andExpect(status().isForbidden());
         mvc.perform(get(url).header("Authorization", "Bearer service-token"))
                 .andExpect(status().isOk());
+        String vehicleUrl = "/api/reservations/vehicle-by-carrier/carrier-sub";
+        mvc.perform(get(vehicleUrl).header("Authorization", "Bearer client-token"))
+                .andExpect(status().isForbidden());
+        when(reservationService.vehiclePlateForCarrier("carrier-sub")).thenReturn("PLATE");
+        mvc.perform(get(vehicleUrl).header("Authorization", "Bearer service-token"))
+                .andExpect(status().isOk());
     }
 
     @Test

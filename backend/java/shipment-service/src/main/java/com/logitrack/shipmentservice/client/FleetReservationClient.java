@@ -13,6 +13,9 @@ import java.util.UUID;
  */
 public interface FleetReservationClient {
 
+    /** Retourne le véhicule unique du transporteur de l'offre. */
+    String vehiclePlateForCarrier(String carrierUserId);
+
     /**
      * Réserve le chauffeur et le véhicule pour l'expédition donnée.
      *

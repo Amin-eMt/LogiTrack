@@ -70,7 +70,7 @@ class EventOutboxIntegrationTest {
 
         AcceptOfferDto acceptance = new AcceptOfferDto();
         acceptance.setOfferId(createdOffer.getId().toString());
-        acceptance.setDriverUserId(driver);
+        acceptance.setDriverUserId("carrier-" + client);
         acceptance.setVehiclePlate(plate);
         return acceptance;
     }
@@ -78,6 +78,7 @@ class EventOutboxIntegrationTest {
     @Test
     void createRequestThenAcceptOfferWritesThreeEventsToOutbox() {
         // Arrange: mock Fleet to return a reservationId
+        Mockito.when(fleet.vehiclePlateForCarrier(Mockito.anyString())).thenReturn("XX-999-YY");
         Mockito.when(fleet.reserve(Mockito.any(), Mockito.anyString(), Mockito.anyString(), Mockito.anyString()))
                 .thenReturn(UUID.randomUUID());
 
@@ -101,7 +102,7 @@ class EventOutboxIntegrationTest {
         // 3. Accept offer (triggers OfferAccepted + ShipmentAssigned events + fleet reservation)
         var acceptance = new com.logitrack.shipmentservice.dto.AcceptOfferDto();
         acceptance.setOfferId(createdOffer.getId().toString());
-        acceptance.setDriverUserId("driver-outbox");
+        acceptance.setDriverUserId("carrier-outbox");
         acceptance.setVehiclePlate("XX-999-YY");
         assignments.acceptOffer(acceptance);
 

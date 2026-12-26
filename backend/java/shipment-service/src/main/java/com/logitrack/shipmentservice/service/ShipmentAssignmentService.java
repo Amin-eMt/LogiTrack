@@ -75,6 +75,8 @@ public class ShipmentAssignmentService {
         if (request.getStatus() != ShipmentRequest.Status.OPEN) {
             throw new ResourceConflictException("Request is no longer open: " + request.getId());
         }
+        // Les ressources proviennent du transporteur enregistré sur l'offre.
+        String driverUserId = offer.getCarrierUserId();
 
         // Garde d'application contre la double expédition ; la contrainte d'unicité
         // en base (uq_shipment_request) est le garant final contre la concurrence.
@@ -110,7 +112,8 @@ public class ShipmentAssignmentService {
         );
 
         // Create the shipment, referencing the accepted offer.
-        Shipment shipment = new Shipment(request, offerId, dto.getDriverUserId(), dto.getVehiclePlate());
+        String vehiclePlate = fleetReservationClient.vehiclePlateForCarrier(driverUserId);
+        Shipment shipment = new Shipment(request, offerId, driverUserId, vehiclePlate);
         shipment.setStatus(Shipment.Status.ASSIGNED);
         shipment = shipmentRepository.save(shipment);
 
@@ -119,7 +122,7 @@ public class ShipmentAssignmentService {
         // l'exception FleetReservationException propage le rollback de toute la
         // transaction : offre, demande et expédition reviennent à leur état antérieur.
         UUID shipmentId = shipment.getId();
-        UUID reservationId = fleetReservationClient.reserve(shipmentId, dto.getDriverUserId(), dto.getVehiclePlate(), offer.getCarrierUserId());
+        UUID reservationId = fleetReservationClient.reserve(shipmentId, driverUserId, vehiclePlate, offer.getCarrierUserId());
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCompletion(int status) {
@@ -146,8 +149,8 @@ public class ShipmentAssignmentService {
                         shipment.getId(),
                         request.getId(),
                         offerId,
-                        dto.getDriverUserId(),
-                        dto.getVehiclePlate(),
+                        driverUserId,
+                        vehiclePlate,
                         shipment.getStatus().name(),
                         reservationId,
                         LocalDateTime.now()

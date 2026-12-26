@@ -1,0 +1,22 @@
+{
+  "/api/utilisateurs": {
+    "target": "http://127.0.0.1:8081",
+    "changeOrigin": true
+  },
+  "/api/transporteurs": {
+    "target": "http://127.0.0.1:8081",
+    "changeOrigin": true
+  },
+  "/api/chauffeurs": {
+    "target": "http://127.0.0.1:8081",
+    "changeOrigin": true
+  },
+  "/api/vehicules": {
+    "target": "http://127.0.0.1:8081",
+    "changeOrigin": true
+  },
+  "/api/shipments/**": {
+    "target": "http://127.0.0.1:8082",
+    "changeOrigin": true
+  }
+}

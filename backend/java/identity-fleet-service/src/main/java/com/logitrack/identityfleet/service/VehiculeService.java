@@ -2,6 +2,9 @@ package com.logitrack.identityfleet.service;
 
 import com.logitrack.identityfleet.domain.Vehicule;
 import com.logitrack.identityfleet.repository.VehiculeRepository;
+import com.logitrack.identityfleet.repository.TransporteurRepository;
+import com.logitrack.identityfleet.exception.ResourceConflictException;
+import com.logitrack.identityfleet.exception.ResourceNotFoundException;
 import com.logitrack.identityfleet.security.FleetMutationAccess;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,16 +18,24 @@ public class VehiculeService {
 
     private final VehiculeRepository vehiculeRepository;
     private final FleetResourceReferences references;
+    private final TransporteurRepository transporteurs;
 
-    public VehiculeService(VehiculeRepository vehiculeRepository, FleetResourceReferences references) {
+    public VehiculeService(VehiculeRepository vehiculeRepository, FleetResourceReferences references,
+                           TransporteurRepository transporteurs) {
         this.vehiculeRepository = vehiculeRepository;
         this.references = references;
+        this.transporteurs = transporteurs;
     }
 
     @Transactional
     public Vehicule create(Vehicule vehicule) {
         FleetMutationAccess.requireNewId(vehicule.getId());
         references.requireCarrier(vehicule.getTransporteurId());
+        transporteurs.findByIdForUpdate(UUID.fromString(vehicule.getTransporteurId()))
+                .orElseThrow(() -> new ResourceNotFoundException("Transporteur introuvable"));
+        if (!vehiculeRepository.findByTransporteurId(vehicule.getTransporteurId()).isEmpty()) {
+            throw new ResourceConflictException("Un seul véhicule est autorisé par transporteur");
+        }
         return vehiculeRepository.save(vehicule);
     }
 

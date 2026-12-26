@@ -8,7 +8,9 @@ set -a
 source .env.demo
 set +a
 compose() { docker compose --env-file .env.demo -f docker-compose.local.yml "$@"; }
-compose up -d --build
+if [[ "${1:-}" != "--fleet-only" ]]; then
+    compose up -d --build
+fi
 wait_for() {
     for ((i=0;i<90;i++)); do
         if curl -fsS --max-time 3 "$1" >/dev/null 2>&1; then return; fi
@@ -49,18 +51,17 @@ expect_http() {
 CLIENT_TOKEN=$(user_token client-demo-001)
 ADMIN_TOKEN=$(user_token admin-demo-001)
 CARRIER_TOKEN=$(user_token carrier-demo-001)
-DRIVER_TOKEN=$(user_token driver-demo-001)
 TRACKING_TOKEN=$(service_token tracking-service "$DEMO_TRACKING_SECRET")
 FLEET_SERVICE_TOKEN=$(service_token shipment-service "$DEMO_SHIPMENT_SECRET")
 CLIENT_SUB=$(get "$KC/protocol/openid-connect/userinfo" "$CLIENT_TOKEN" | jq -er '.sub')
 CARRIER_SUB=$(get "$KC/protocol/openid-connect/userinfo" "$CARRIER_TOKEN" | jq -er '.sub')
-DRIVER_SUB=$(get "$KC/protocol/openid-connect/userinfo" "$DRIVER_TOKEN" | jq -er '.sub')
+DRIVER_SUB=$CARRIER_SUB
 expect_http 401 "$SHIP/api/shipments/requests"
 expect_http 401 "$FLEET/api/vehicules"
 expect_http 401 "$SHIP/api/shipments/requests" "$FLEET_SERVICE_TOKEN"
 expect_http 401 "$FLEET/api/vehicules" "$TRACKING_TOKEN"
 # Release only the reservation from this script's preceding local run.
-if [[ -f target/demo-jwt-result.json ]]; then
+if [[ "${1:-}" != "--fleet-only" && -f target/demo-jwt-result.json ]]; then
     OLD_SHIPMENT=$(jq -er '.shipmentId' target/demo-jwt-result.json)
     OLD_STATUS=$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' -X POST \
         "$FLEET/api/reservations/$OLD_SHIPMENT/release" -H "Authorization: Bearer $FLEET_SERVICE_TOKEN")
@@ -75,32 +76,36 @@ profile() {
     else printf '%s' "$found"; fi
 }
 CARRIER_PROFILE=$(profile "$CARRIER_SUB" TRANSPORTEUR carrier@demo.invalid)
-DRIVER_PROFILE=$(profile "$DRIVER_SUB" CHAUFFEUR driver@demo.invalid)
 CARRIER_ID=$(get "$FLEET/api/transporteurs" "$CARRIER_TOKEN" | jq -r --arg id "$CARRIER_PROFILE" '.[] | select(.utilisateurId == $id) | .id')
 if [[ -z "$CARRIER_ID" ]]; then
     CARRIER_ID=$(post "$FLEET/api/transporteurs" "$ADMIN_TOKEN" \
         "$(jq -nc --arg id "$CARRIER_PROFILE" '{utilisateurId:$id,nomEntreprise:"Demo Carrier"}')" | jq -er '.id')
 fi
-DRIVER_ID=$(get "$FLEET/api/chauffeurs" "$CARRIER_TOKEN" | jq -r --arg id "$DRIVER_PROFILE" '.[] | select(.utilisateurId == $id) | .id')
-if [[ -z "$DRIVER_ID" ]]; then
-    DRIVER_ID=$(post "$FLEET/api/chauffeurs" "$CARRIER_TOKEN" \
-        "$(jq -nc --arg uid "$DRIVER_PROFILE" --arg cid "$CARRIER_ID" '{utilisateurId:$uid,transporteurId:$cid,permis:"DEMO",disponible:true}')" | jq -er '.id')
+VEHICLES=$(get "$FLEET/api/vehicules/transporteur/$CARRIER_ID" "$CARRIER_TOKEN")
+COUNT=$(jq -r 'length' <<<"$VEHICLES")
+[[ "$COUNT" -le 1 ]] || { echo 'Plusieurs véhicules pour le transporteur de démo' >&2; exit 1; }
+if [[ "$COUNT" == 0 ]]; then
+    VEHICLES=$(post "$FLEET/api/vehicules" "$CARRIER_TOKEN" \
+        "$(jq -nc --arg cid "$CARRIER_ID" '{transporteurId:$cid,immatriculation:"DEMO-CARRIER-001",capaciteKg:1000,disponible:true}')" | jq -c '[.]')
 fi
-PLATE="DEMO-$(date +%s)"
-VEHICLE_ID=$(post "$FLEET/api/vehicules" "$CARRIER_TOKEN" \
-    "$(jq -nc --arg cid "$CARRIER_ID" --arg plate "$PLATE" '{transporteurId:$cid,immatriculation:$plate,capaciteKg:1000,disponible:true}')" | jq -er '.id')
+PLATE=$(jq -er '.[0].immatriculation' <<<"$VEHICLES")
+VEHICLE_ID=$(jq -er '.[0].id' <<<"$VEHICLES")
+if [[ "${1:-}" == "--fleet-only" ]]; then
+    printf 'Chauffeur (sub Keycloak) %s\nImmatriculation %s\n' "$DRIVER_SUB" "$PLATE"
+    exit 0
+fi
 REQUEST=$(post "$SHIP/api/shipments/requests" "$CLIENT_TOKEN" \
     "$(jq -nc --arg sub "$CLIENT_SUB" '{clientUserId:$sub,origin:"Casablanca",destination:"Tanger",goodsDescription:"Electronics",weightKg:500}')")
 REQUEST_ID=$(jq -er '.id' <<<"$REQUEST")
 OFFER=$(post "$SHIP/api/shipments/requests/$REQUEST_ID/offers" "$CARRIER_TOKEN" \
     "$(jq -nc --arg sub "$CARRIER_SUB" --arg id "$REQUEST_ID" '{requestId:$id,carrierUserId:$sub,price:1250,estimatedDeliveryDays:2}')")
 OFFER_ID=$(jq -er '.id' <<<"$OFFER")
-SHIPMENT=$(post "$SHIP/api/shipments/offers/$OFFER_ID/accept" "$CLIENT_TOKEN" \
-    "$(jq -nc --arg oid "$OFFER_ID" --arg sub "$DRIVER_SUB" --arg plate "$PLATE" '{offerId:$oid,driverUserId:$sub,vehiclePlate:$plate}')")
+SHIPMENT=$(post "$SHIP/api/shipments/offers/$OFFER_ID/accept" "$CLIENT_TOKEN" '{}')
 SHIPMENT_ID=$(jq -er '.id' <<<"$SHIPMENT")
 jq -e --arg sub "$DRIVER_SUB" '.status == "ASSIGNED" and .driverUserId == $sub' <<<"$SHIPMENT" >/dev/null
 RESERVATION=$(get "$FLEET/api/reservations/$SHIPMENT_ID" "$FLEET_SERVICE_TOKEN")
 RESERVATION_ID=$(jq -er '.id' <<<"$RESERVATION")
+DRIVER_ID=$(get "$FLEET/api/chauffeurs" "$CARRIER_TOKEN" | jq -er --arg id "$CARRIER_PROFILE" '.[] | select(.utilisateurId == $id) | .id')
 jq -e --arg sid "$SHIPMENT_ID" --arg did "$DRIVER_ID" --arg vid "$VEHICLE_ID" \
     '.shipmentId == $sid and .chauffeurId == $did and .vehiculeId == $vid and .statut == "ACTIVE"' <<<"$RESERVATION" >/dev/null
 expect_http 401 "$SHIP/internal/shipments/$SHIPMENT_ID/assignment"

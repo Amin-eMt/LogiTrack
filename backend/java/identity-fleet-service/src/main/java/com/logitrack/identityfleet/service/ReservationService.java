@@ -92,7 +92,7 @@ public class ReservationService {
 
         Reservation reservation = new Reservation(request.getShipmentId(), request.getChauffeurId(), request.getVehiculeId());
         try {
-            reservation = reservationRepository.save(reservation);
+            reservation = reservationRepository.saveAndFlush(reservation);
         } catch (DataIntegrityViolationException ex) {
             // Garant de dernier recours (concurrence) : l'index unique rejette la double réservation.
             throw new ResourceConflictException("Conflit de réservation : ressource déjà réservée", ex);
@@ -110,18 +110,51 @@ public class ReservationService {
      */
     @Transactional
     public Reservation reserveByResource(ReservationByResourceRequest request) {
-        Utilisateur user = utilisateurRepository.findByKeycloakSub(request.getDriverUserId())
-                .filter(u -> u.getRole() == Utilisateur.Role.CHAUFFEUR)
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "Profil chauffeur introuvable pour le sub Keycloak " + request.getDriverUserId()));
-        Chauffeur chauffeur = chauffeurRepository.findByUtilisateurId(user.getId().toString())
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "Chauffeur introuvable pour l'utilisateur " + request.getDriverUserId()));
+        Chauffeur chauffeur;
+        if (request.getDriverUserId() != null && request.getDriverUserId().equals(request.getCarrierUserId())) {
+            // Un transporteur peut conduire lui-même. Le verrou évite de créer deux profils
+            // techniques lors de réservations simultanées pour le même utilisateur.
+            Utilisateur user = utilisateurRepository.findByKeycloakSubForUpdate(request.getDriverUserId())
+                    .filter(u -> u.getRole() == Utilisateur.Role.TRANSPORTEUR)
+                    .orElseThrow(() -> new ResourceNotFoundException("Profil transporteur introuvable"));
+            Transporteur carrier = transporteurRepository.findByUtilisateurId(user.getId().toString())
+                    .orElseThrow(() -> new ResourceNotFoundException("Transporteur introuvable"));
+            chauffeur = chauffeurRepository.findByUtilisateurId(user.getId().toString())
+                    .orElseGet(() -> chauffeurRepository.save(new Chauffeur(
+                            user.getId().toString(), carrier.getId().toString(), null)));
+            if (!carrier.getId().toString().equals(chauffeur.getTransporteurId())) {
+                throw new ResourceConflictException("Le profil de conduite appartient à un autre transporteur");
+            }
+        } else {
+            // Compatibilité avec les profils chauffeur déjà enregistrés.
+            Utilisateur user = utilisateurRepository.findByKeycloakSub(request.getDriverUserId())
+                    .filter(u -> u.getRole() == Utilisateur.Role.CHAUFFEUR)
+                    .orElseThrow(() -> new ResourceNotFoundException(
+                            "Profil chauffeur introuvable pour le sub Keycloak " + request.getDriverUserId()));
+            chauffeur = chauffeurRepository.findByUtilisateurId(user.getId().toString())
+                    .orElseThrow(() -> new ResourceNotFoundException(
+                            "Chauffeur introuvable pour l'utilisateur " + request.getDriverUserId()));
+        }
         Vehicule vehicule = vehiculeRepository.findByImmatriculation(request.getVehiclePlate())
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Véhicule introuvable pour l'immatriculation " + request.getVehiclePlate()));
 
         return reserve(new ReservationRequest(request.getShipmentId(), chauffeur.getId(), vehicule.getId(), request.getCarrierUserId()));
+    }
+
+    /** Résout le véhicule unique du transporteur pour Shipment. La réservation vérifie ensuite sa disponibilité. */
+    @Transactional(readOnly = true)
+    public String vehiclePlateForCarrier(String carrierUserId) {
+        Utilisateur user = utilisateurRepository.findByKeycloakSub(carrierUserId)
+                .filter(u -> u.getRole() == Utilisateur.Role.TRANSPORTEUR)
+                .orElseThrow(() -> new ResourceNotFoundException("Profil transporteur introuvable"));
+        Transporteur carrier = transporteurRepository.findByUtilisateurId(user.getId().toString())
+                .orElseThrow(() -> new ResourceNotFoundException("Transporteur introuvable"));
+        List<Vehicule> vehicles = vehiculeRepository.findByTransporteurId(carrier.getId().toString());
+        if (vehicles.size() != 1 || !Boolean.TRUE.equals(vehicles.get(0).getDisponible())) {
+            throw new ResourceConflictException("Le transporteur doit posséder un unique véhicule disponible");
+        }
+        return vehicles.get(0).getImmatriculation();
     }
 
     @Transactional

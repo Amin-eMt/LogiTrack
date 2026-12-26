@@ -59,6 +59,11 @@ public class FleetClientConfig {
         Logger log = LoggerFactory.getLogger(FleetClientConfig.class);
         return new FleetReservationClient() {
             @Override
+            public String vehiclePlateForCarrier(String carrierUserId) {
+                return "LOCAL-TEST"; // Profil hors ligne uniquement, sans réservation réelle.
+            }
+
+            @Override
             public UUID reserve(UUID shipmentId, String driverUserId, String vehiclePlate, String carrierUserId) {
                 log.info("Fleet reservation disabled: skip driver/vehicle reservation for shipment {}", shipmentId);
                 return UUID.randomUUID();
