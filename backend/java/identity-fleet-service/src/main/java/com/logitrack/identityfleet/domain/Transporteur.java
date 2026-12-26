@@ -14,6 +14,7 @@ public class Transporteur {
     private UUID id;
 
     @NotBlank
+    @Convert(converter = UuidStringConverter.class)
     @Column(name = "utilisateur_id", nullable = false, unique = true)
     private String utilisateurId;
 

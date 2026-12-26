@@ -14,10 +14,12 @@ public class Chauffeur {
     private UUID id;
 
     @NotBlank
+    @Convert(converter = UuidStringConverter.class)
     @Column(name = "utilisateur_id", nullable = false, unique = true)
     private String utilisateurId;
 
     @NotBlank
+    @Convert(converter = UuidStringConverter.class)
     @Column(name = "transporteur_id", nullable = false)
     private String transporteurId;
 

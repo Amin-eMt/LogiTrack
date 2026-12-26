@@ -19,6 +19,8 @@ import java.util.UUID;
 @RequestMapping("/api/reservations")
 public class ReservationController {
 
+    public record CarrierVehicle(String vehiclePlate) { }
+
     private final ReservationService reservationService;
 
     public ReservationController(ReservationService reservationService) {
@@ -34,6 +36,11 @@ public class ReservationController {
     @PostMapping("/by-resource")
     public ResponseEntity<Reservation> reserveByResource(@Valid @RequestBody ReservationByResourceRequest request) {
         return ResponseEntity.ok(reservationService.reserveByResource(request));
+    }
+
+    @GetMapping("/vehicle-by-carrier/{carrierUserId}")
+    public ResponseEntity<CarrierVehicle> vehicleByCarrier(@PathVariable String carrierUserId) {
+        return ResponseEntity.ok(new CarrierVehicle(reservationService.vehiclePlateForCarrier(carrierUserId)));
     }
 
     @PostMapping("/{shipmentId}/release")

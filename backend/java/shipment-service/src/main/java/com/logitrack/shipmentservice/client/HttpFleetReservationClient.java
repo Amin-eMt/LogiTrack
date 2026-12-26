@@ -1,5 +1,6 @@
 package com.logitrack.shipmentservice.client;
 
+import com.logitrack.shipmentservice.exception.ResourceConflictException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -31,27 +32,54 @@ public class HttpFleetReservationClient implements FleetReservationClient {
         this.baseUrl = baseUrl;
     }
 
+    private record CarrierVehicle(String vehiclePlate) { }
+
     @Override
-    public UUID reserve(UUID shipmentId, String driverUserId, String vehiclePlate) {
-        FleetReservationPayload payload = new FleetReservationPayload(shipmentId, driverUserId, vehiclePlate);
+    public String vehiclePlateForCarrier(String carrierUserId) {
         try {
-            // Fleet renvoie un objet réservation dont le champ id identifie la réservation.
-            FleetReservationResponse response = restClient.post()
+            CarrierVehicle vehicle = restClient.get()
+                    .uri(baseUrl + "/api/reservations/vehicle-by-carrier/{carrierUserId}", carrierUserId)
+                    .retrieve().body(CarrierVehicle.class);
+            if (vehicle == null || vehicle.vehiclePlate() == null || vehicle.vehiclePlate().isBlank()) {
+                throw new FleetReservationException("Fleet returned no vehicle plate");
+            }
+            return vehicle.vehiclePlate();
+        } catch (HttpStatusCodeException ex) {
+            if (ex.getStatusCode().value() == 404 || ex.getStatusCode().value() == 409) {
+                throw new ResourceConflictException("Le transporteur doit avoir un seul véhicule disponible. Vérifiez son inscription Fleet.", ex);
+            }
+            throw new FleetReservationException("Impossible de consulter la flotte", ex);
+        } catch (RestClientException ex) {
+            throw new FleetReservationException("Service flotte injoignable", ex);
+        }
+    }
+
+    @Override
+    public UUID reserve(UUID shipmentId, String driverUserId, String vehiclePlate, String carrierUserId, int weightKg) {
+        FleetReservationPayload payload = new FleetReservationPayload(shipmentId, driverUserId, vehiclePlate, carrierUserId, weightKg);
+        try {
+            // Fleet renvoie la réservation créée (avec son id)
+            ReservationResponse response = restClient.post()
                     .uri(baseUrl + "/api/reservations/by-resource")
                     .body(payload)
                     .retrieve()
-                    .body(FleetReservationResponse.class);
+                    .body(ReservationResponse.class);
             if (response == null || response.id() == null) {
-                throw new RestClientException("Fleet returned a reservation without an id.");
+                throw new FleetReservationException("Fleet returned a reservation without an id", null);
             }
             return response.id();
         } catch (HttpStatusCodeException ex) {
+            if (ex.getStatusCode().value() == 409) {
+                throw new ResourceConflictException("Véhicule ou chauffeur déjà réservé, ou capacité du véhicule insuffisante", ex);
+            }
             throw new FleetReservationException(
-                    "Réservation flotte refusée : HTTP " + ex.getStatusCode() + " (" + ex.getResponseBodyAsString() + ")", ex);
+                    "Réservation flotte refusée : HTTP " + ex.getStatusCode(), ex);
         } catch (RestClientException ex) {
             throw new FleetReservationException("Service flotte injoignable : " + ex.getMessage(), ex);
         }
     }
+
+    private record ReservationResponse(UUID id) { }
 
     @Override
     public void release(UUID shipmentId) {
@@ -64,6 +92,4 @@ public class HttpFleetReservationClient implements FleetReservationClient {
             throw new FleetReservationException("Échec de libération de la réservation flotte : " + ex.getMessage(), ex);
         }
     }
-
-    private record FleetReservationResponse(UUID id) { }
 }

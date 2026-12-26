@@ -1,6 +1,7 @@
 package com.logitrack.identityfleet.dto;
 
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.NotBlank;
 
 import java.util.UUID;
 
@@ -20,12 +21,16 @@ public class ReservationRequest {
     @NotNull
     private UUID vehiculeId;
 
+    @NotBlank
+    private String carrierUserId;
+
     public ReservationRequest() {}
 
-    public ReservationRequest(UUID shipmentId, UUID chauffeurId, UUID vehiculeId) {
+    public ReservationRequest(UUID shipmentId, UUID chauffeurId, UUID vehiculeId, String carrierUserId) {
         this.shipmentId = shipmentId;
         this.chauffeurId = chauffeurId;
         this.vehiculeId = vehiculeId;
+        this.carrierUserId = carrierUserId;
     }
 
     public UUID getShipmentId() { return shipmentId; }
@@ -36,4 +41,6 @@ public class ReservationRequest {
 
     public UUID getVehiculeId() { return vehiculeId; }
     public void setVehiculeId(UUID vehiculeId) { this.vehiculeId = vehiculeId; }
+    public String getCarrierUserId() { return carrierUserId; }
+    public void setCarrierUserId(String carrierUserId) { this.carrierUserId = carrierUserId; }
 }

@@ -1,5 +1,26 @@
 # LogiTrack
 
+## Inscription du transporteur
+
+Le transporteur utilise le même compte Keycloak pour proposer une offre et conduire.
+Après connexion avec le rôle `carrier` ou `transporteur`, ouvrir **Flotte**, saisir
+son immatriculation et la capacité maximale en kilogrammes, puis enregistrer.
+Identity & Fleet lie le véhicule et le profil de conduite au `sub` du jeton.
+Le compte et son rôle doivent être créés dans Keycloak par le processus de gestion
+des comptes de l’équipe. Le jeton doit inclure le claim `email`.
+
+Le client choisit uniquement une offre. Shipment récupère le véhicule du
+transporteur et transmet le poids de la demande à Fleet lors de la réservation.
+Fleet refuse une ressource indisponible, une capacité insuffisante ou plusieurs
+véhicules associés. Le `driverUserId` de l’affectation est le `sub` du transporteur,
+utilisé par Tracking pour vérifier le démarrage de mission.
+
+La migration Fleet V3 ajoute une contrainte d’unicité sur l’immatriculation.
+Vérifier les doublons existants avant de l’appliquer sur une base partagée.
+Pour les contrôles locaux, exécuter les tests Maven des deux services Java et
+`npm run build` dans `frontend/web-angular`. La démo `demo.sh` utilise aussi
+l’inscription Fleet et vérifie l’identité de l’affectation.
+
 Projet académique PFA réalisé en binôme par Mohamed Amine et Marouane autour de la logistique routière de marchandises.
 
 ## État du dépôt

@@ -9,11 +9,9 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.GetMapping;
-import jakarta.validation.Valid;
 
 @RestController
 @RequestMapping("/api/shipments")
@@ -27,7 +25,8 @@ public class ShipmentAssignmentController {
 
     @PostMapping("/offers/{offerId}/accept")
     public ResponseEntity<ShipmentDto> accept(@PathVariable String offerId,
-            @Valid @RequestBody AcceptOfferDto dto, @AuthenticationPrincipal Jwt caller) {
+            @AuthenticationPrincipal Jwt caller) {
+        AcceptOfferDto dto = new AcceptOfferDto();
         dto.setOfferId(offerId);
         ShipmentDto shipment = assignmentService.acceptOffer(dto, caller == null ? null : caller.getSubject());
         return ResponseEntity.ok(shipment);

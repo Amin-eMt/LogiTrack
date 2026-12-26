@@ -1,0 +1,106 @@
+<div class="heading">
+  <div>
+    <p class="eyebrow">{{ clientView() ? 'Espace expéditeur' : 'Espace transporteur' }}</p>
+    <h1>{{ creating() ? 'Nouvelle demande' : selected() ? 'Offres de transport' : clientView() ? 'Mes demandes' : 'Demandes ouvertes' }}</h1>
+  </div>
+  @if (actor().client && actor().carrier) {
+    <button class="quiet" [disabled]="busy()" (click)="switchView()">{{ clientView() ? 'Vue transporteur' : 'Vue expéditeur' }}</button>
+  }
+  @if (creating() || selected()) {
+    <button class="quiet" [disabled]="busy()" (click)="refresh()">← Toutes les demandes</button>
+  } @else {
+    <button class="quiet" [disabled]="busy()" (click)="refresh()">Actualiser</button>
+    @if (clientView()) {
+      <button [disabled]="busy()" (click)="creating.set(true); error.set(''); notice.set('')">+ Nouvelle demande</button>
+    }
+  }
+</div>
+@if (error()) { <p role="alert">{{ error() }}</p> }
+@if (notice()) { <p role="status">{{ notice() }}</p> }
+@if (busy()) { <p role="status">Chargement…</p> }
+
+@if (creating()) {
+  <form class="panel" #requestForm="ngForm" (ngSubmit)="create()">
+    <label>Départ<input name="origin" [(ngModel)]="draft.origin" required maxlength="255" pattern=".*\S.*" placeholder="Casablanca"></label>
+    <label>Destination<input name="destination" [(ngModel)]="draft.destination" required maxlength="255" pattern=".*\S.*" placeholder="Tanger"></label>
+    <label>Marchandise<input name="goods" [(ngModel)]="draft.goodsDescription" required maxlength="255" pattern=".*\S.*"></label>
+    <label>Poids (kg)<input type="number" name="weight" [(ngModel)]="draft.weightKg" required min="1" max="2147483647" pattern="[0-9]+"></label>
+    <button [disabled]="busy() || requestForm.invalid">Publier la demande</button>
+  </form>
+} @else if (selected(); as row) {
+  <section class="panel">
+    <div class="line"><h2>{{ row.origin }} → {{ row.destination }}</h2><span class="badge">{{ labels[row.status] || row.status }}</span></div>
+    <p>{{ row.goodsDescription }} · {{ row.weightKg | number }} kg</p>
+    @if (assignment(); as trip) {
+      <div class="assignment">
+        <strong>Expédition {{ labels[trip.status] || trip.status }}</strong>
+        <p>Véhicule {{ trip.vehiclePlate }} · Chauffeur {{ trip.driverUserId }}</p>
+        <small>Expédition {{ trip.id }}</small>
+        <button type="button" class="quiet" (click)="trackShipment.emit(trip.id)">Consulter le suivi →</button>
+      </div>
+    }
+  </section>
+  <div class="line">
+    <h2>{{ clientView() ? 'Offres reçues' : 'Mes offres' }}</h2>
+    <button class="quiet" [disabled]="busy()" (click)="open(row)">Actualiser les offres</button>
+  </div>
+  @for (offer of offers(); track offer.id) {
+    <article class="panel">
+      <div class="line">
+        <strong>{{ offer.price | number:'1.2-2' }} MAD</strong>
+        <span>{{ offer.estimatedDeliveryDays }} j de livraison</span>
+        <span class="badge">{{ labels[offer.status] || offer.status }}</span>
+        @if (clientView() && row.status === 'OPEN' && offer.status === 'PENDING') {
+          <button type="button" [disabled]="busy()" (click)="accepting.set(offer.id)">Accepter l’offre</button>
+        }
+      </div>
+      @if (clientView()) { <small>Transporteur {{ offer.carrierUserId }}</small> }
+      @if (accepting() === offer.id) {
+        <form (ngSubmit)="accept(row, offer)">
+          <p>Le véhicule du transporteur sera réservé automatiquement.</p>
+          <button [disabled]="busy()">Confirmer l’affectation</button>
+          <button type="button" class="quiet" [disabled]="busy()" (click)="accepting.set('')">Annuler</button>
+        </form>
+      }
+    </article>
+  } @empty {
+    @if (!busy() && !error()) { <p>Aucune offre pour cette demande.</p> }
+  }
+  @if (!clientView() && row.status === 'OPEN' && !offers().length && !error()) {
+    <form class="panel" #offerForm="ngForm" (ngSubmit)="submit(row)">
+      <label>Prix (MAD)<input name="price" type="number" [(ngModel)]="price" required min="0.01" max="9999999999.99" step="0.01" pattern="[0-9]+(\.[0-9]{1,2})?"></label>
+      <label>Délai de livraison (jours)<input name="days" type="number" [(ngModel)]="days" required min="1" max="2147483647" pattern="[0-9]+"></label>
+      <button [disabled]="busy() || offerForm.invalid">Envoyer l’offre</button>
+    </form>
+  }
+} @else {
+  <div class="metrics">
+    <div class="metric"><small>Demandes affichées</small><strong>{{ requests().length }}</strong></div>
+    <div class="metric"><small>Ouvertes</small><strong>{{ openCount() }}</strong></div>
+    <div class="metric"><small>Acceptées</small><strong>{{ acceptedCount() }}</strong></div>
+  </div>
+  <div class="filters content-card">
+    <label>Rechercher
+      <input type="search" placeholder="Départ, destination, marchandise" [ngModel]="search()" (ngModelChange)="search.set($event)">
+    </label>
+    <label>Statut
+      <select [ngModel]="statusFilter()" (ngModelChange)="statusFilter.set($event)">
+        <option value="">Tous les statuts</option>
+        <option value="OPEN">Ouverte</option>
+        <option value="ACCEPTED">Acceptée</option>
+      </select>
+    </label>
+  </div>
+  @for (row of filteredRequests(); track row.id) {
+    <button class="row panel" [disabled]="busy()" (click)="open(row)">
+      <span><strong>{{ row.origin }} → {{ row.destination }}</strong>
+        <small>{{ row.goodsDescription }} · {{ row.weightKg | number }} kg</small>
+      </span>
+      <time>{{ row.createdAt | date:'dd/MM/yyyy' }}</time>
+      <span class="badge">{{ labels[row.status] || row.status }}</span>
+      <span class="link">Voir les offres →</span>
+    </button>
+  } @empty {
+    @if (!busy() && !error()) { <p class="panel">Aucune demande ne correspond à cette vue.</p> }
+  }
+}
