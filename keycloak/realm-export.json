@@ -1,0 +1,204 @@
+{
+  "realm": "logitrack",
+  "enabled": true,
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "resetPasswordAllowed": false,
+  "roles": {
+    "realm": [
+      {
+        "name": "client"
+      },
+      {
+        "name": "transporteur"
+      },
+      {
+        "name": "chauffeur"
+      },
+      {
+        "name": "admin"
+      },
+      {
+        "name": "tracking-service"
+      }
+    ]
+  },
+  "clients": [
+    {
+      "enabled": true,
+      "protocol": "openid-connect",
+      "clientId": "demo-cli",
+      "publicClient": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "serviceAccountsEnabled": false,
+      "defaultClientScopes": [
+        "roles",
+        "profile",
+        "email"
+      ],
+      "protocolMappers": [
+        {
+          "name": "logitrack-fleet-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "logitrack-fleet-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        },
+        {
+          "name": "logitrack-shipment-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "logitrack-shipment-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    },
+    {
+      "enabled": true,
+      "protocol": "openid-connect",
+      "clientId": "shipment-service",
+      "publicClient": false,
+      "secret": "${DEMO_SHIPMENT_SECRET}",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "defaultClientScopes": [
+        "roles"
+      ],
+      "protocolMappers": [
+        {
+          "name": "logitrack-fleet-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "logitrack-fleet-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    },
+    {
+      "enabled": true,
+      "protocol": "openid-connect",
+      "clientId": "tracking-service",
+      "publicClient": false,
+      "secret": "${DEMO_TRACKING_SECRET}",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "defaultClientScopes": [
+        "roles"
+      ],
+      "protocolMappers": [
+        {
+          "name": "logitrack-shipment-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "logitrack-shipment-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "admin-demo-001",
+      "enabled": true,
+      "email": "admin@demo.invalid",
+      "emailVerified": true,
+      "firstName": "Admin",
+      "lastName": "Demo",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${DEMO_USER_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "admin"
+      ]
+    },
+    {
+      "username": "client-demo-001",
+      "enabled": true,
+      "email": "client@demo.invalid",
+      "emailVerified": true,
+      "firstName": "client",
+      "lastName": "Demo",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${DEMO_USER_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "client"
+      ]
+    },
+    {
+      "username": "carrier-demo-001",
+      "enabled": true,
+      "email": "carrier@demo.invalid",
+      "emailVerified": true,
+      "firstName": "carrier",
+      "lastName": "Demo",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${DEMO_USER_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "transporteur"
+      ]
+    },
+    {
+      "username": "driver-demo-001",
+      "enabled": true,
+      "email": "driver@demo.invalid",
+      "emailVerified": true,
+      "firstName": "driver",
+      "lastName": "Demo",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${DEMO_USER_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "chauffeur"
+      ]
+    },
+    {
+      "username": "service-account-tracking-service",
+      "enabled": true,
+      "serviceAccountClientId": "tracking-service",
+      "realmRoles": [
+        "tracking-service"
+      ]
+    },
+    {
+      "username": "service-account-shipment-service",
+      "enabled": true,
+      "serviceAccountClientId": "shipment-service",
+      "realmRoles": [
+        "tracking-service"
+      ]
+    }
+  ]
+}

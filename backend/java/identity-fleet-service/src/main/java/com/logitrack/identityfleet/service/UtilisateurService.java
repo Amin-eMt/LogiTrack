@@ -2,6 +2,7 @@ package com.logitrack.identityfleet.service;
 
 import com.logitrack.identityfleet.domain.Utilisateur;
 import com.logitrack.identityfleet.repository.UtilisateurRepository;
+import com.logitrack.identityfleet.security.FleetMutationAccess;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,6 +21,8 @@ public class UtilisateurService {
 
     @Transactional
     public Utilisateur create(Utilisateur utilisateur) {
+        FleetMutationAccess.requireNewId(utilisateur.getId());
+        requireSupportedNewRole(utilisateur.getRole());
         return utilisateurRepository.save(utilisateur);
     }
 
@@ -44,6 +47,9 @@ public class UtilisateurService {
     @Transactional
     public void update(UUID id, Utilisateur updatedUtilisateur) {
         Utilisateur existing = findById(id);
+        if (existing.getRole() != updatedUtilisateur.getRole()) {
+            requireSupportedNewRole(updatedUtilisateur.getRole());
+        }
         existing.setKeycloakSub(updatedUtilisateur.getKeycloakSub());
         existing.setEmail(updatedUtilisateur.getEmail());
         existing.setNom(updatedUtilisateur.getNom());
@@ -51,6 +57,12 @@ public class UtilisateurService {
         existing.setRole(updatedUtilisateur.getRole());
         existing.setUpdatedAt(LocalDateTime.now());
         utilisateurRepository.save(existing);
+    }
+
+    private void requireSupportedNewRole(Utilisateur.Role role) {
+        if (role == Utilisateur.Role.CHAUFFEUR) {
+            throw new IllegalArgumentException("Le transporteur assure la conduite");
+        }
     }
 
     @Transactional

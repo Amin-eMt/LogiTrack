@@ -1,0 +1,68 @@
+{
+  "vhosts": [
+    {
+      "name": "/"
+    }
+  ],
+  "exchanges": [
+    {
+      "name": "logitrack.events",
+      "vhost": "/",
+      "type": "topic",
+      "durable": true,
+      "internal": false,
+      "auto_delete": false,
+      "arguments": {}
+    }
+  ],
+  "queues": [
+    {
+      "name": "notification.events",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {}
+    },
+    {
+      "name": "tracking.events",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {}
+    }
+  ],
+  "bindings": [
+    {
+      "source": "logitrack.events",
+      "vhost": "/",
+      "destination": "notification.events",
+      "destination_type": "queue",
+      "routing_key": "shipment.*",
+      "arguments": {}
+    },
+    {
+      "source": "logitrack.events",
+      "destination": "tracking.events",
+      "vhost": "/",
+      "destination_type": "queue",
+      "routing_key": "shipment.*",
+      "arguments": {}
+    }
+  ],
+  "users": [
+    {
+      "password": "local-demo-only",
+      "tags": "",
+      "name": "shipment-demo"
+    }
+  ],
+  "permissions": [
+    {
+      "user": "shipment-demo",
+      "read": "^$",
+      "vhost": "/",
+      "configure": "^$",
+      "write": "^logitrack\\.events$"
+    }
+  ]
+}

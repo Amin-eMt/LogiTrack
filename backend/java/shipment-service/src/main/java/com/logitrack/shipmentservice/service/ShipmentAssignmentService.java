@@ -21,10 +21,17 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
+import org.springframework.security.access.AccessDeniedException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Service
 public class ShipmentAssignmentService {
+
+    private static final Logger log = LoggerFactory.getLogger(ShipmentAssignmentService.class);
 
     private final OfferRepository offerRepository;
     private final ShipmentRequestRepository requestRepository;
@@ -46,6 +53,11 @@ public class ShipmentAssignmentService {
 
     @Transactional
     public ShipmentDto acceptOffer(AcceptOfferDto dto) {
+        return acceptOffer(dto, null);
+    }
+
+    @Transactional
+    public ShipmentDto acceptOffer(AcceptOfferDto dto, String clientSubject) {
         UUID offerId = UUID.fromString(dto.getOfferId());
 
         Offer offer = offerRepository.findById(offerId)
@@ -57,9 +69,14 @@ public class ShipmentAssignmentService {
 
         ShipmentRequest request = requestRepository.findByIdForUpdate(offer.getRequest().getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Shipment request not found"));
+        if (clientSubject != null && !clientSubject.equals(request.getClientUserId())) {
+            throw new AccessDeniedException("Only the request owner may accept an offer.");
+        }
         if (request.getStatus() != ShipmentRequest.Status.OPEN) {
             throw new ResourceConflictException("Request is no longer open: " + request.getId());
         }
+        // Les ressources proviennent du transporteur enregistré sur l'offre.
+        String driverUserId = offer.getCarrierUserId();
 
         // Garde d'application contre la double expédition ; la contrainte d'unicité
         // en base (uq_shipment_request) est le garant final contre la concurrence.
@@ -95,7 +112,8 @@ public class ShipmentAssignmentService {
         );
 
         // Create the shipment, referencing the accepted offer.
-        Shipment shipment = new Shipment(request, offerId, dto.getDriverUserId(), dto.getVehiclePlate());
+        String vehiclePlate = fleetReservationClient.vehiclePlateForCarrier(driverUserId);
+        Shipment shipment = new Shipment(request, offerId, driverUserId, vehiclePlate);
         shipment.setStatus(Shipment.Status.ASSIGNED);
         shipment = shipmentRepository.save(shipment);
 
@@ -103,7 +121,23 @@ public class ShipmentAssignmentService {
         // Si la réservation échoue (conflit, ressource introuvable, service injoignable),
         // l'exception FleetReservationException propage le rollback de toute la
         // transaction : offre, demande et expédition reviennent à leur état antérieur.
-        UUID reservationId = fleetReservationClient.reserve(shipment.getId(), dto.getDriverUserId(), dto.getVehiclePlate());
+        UUID shipmentId = shipment.getId();
+        UUID reservationId = fleetReservationClient.reserve(shipmentId, driverUserId, vehiclePlate,
+                offer.getCarrierUserId(), request.getWeightKg());
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCompletion(int status) {
+                if (status == STATUS_ROLLED_BACK) {
+                    try {
+                        fleetReservationClient.release(shipmentId);
+                    } catch (RuntimeException ex) {
+                        log.error("Fleet reservation release failed after Shipment rollback for {}", shipmentId, ex);
+                    }
+                } else if (status == STATUS_UNKNOWN) {
+                    log.error("Shipment transaction outcome is unknown for reservation of {}; reconcile with Fleet", shipmentId);
+                }
+            }
+        });
 
         // Event: ShipmentAssigned (with reservationId from Fleet response)
         eventPublisher.publish(
@@ -116,8 +150,8 @@ public class ShipmentAssignmentService {
                         shipment.getId(),
                         request.getId(),
                         offerId,
-                        dto.getDriverUserId(),
-                        dto.getVehiclePlate(),
+                        driverUserId,
+                        vehiclePlate,
                         shipment.getStatus().name(),
                         reservationId,
                         LocalDateTime.now()

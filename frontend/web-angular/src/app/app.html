@@ -1,12 +1,99 @@
-<main>
-  <h1>LogiTrack</h1>
-  @if (auth.error()) { <p role="alert">{{ auth.error() }}</p> }
-  @if (auth.authenticated()) {
-    <p>Connexion réussie.</p>
-    <button type="button" (click)="checkApi()">Vérifier la passerelle</button>
-    <button type="button" (click)="auth.logout()">Se déconnecter</button>
-    <p>{{ apiStatus() }}</p>
-  } @else {
-    <button type="button" (click)="auth.login()">Se connecter</button>
-  }
-</main>
+<svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="icon-home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10h-6v-6H9v6H3z"/></symbol>
+  <symbol id="icon-shipments" viewBox="0 0 24 24"><path d="m3 7 9-4 9 4-9 5zM3 7v10l9 4 9-4V7M12 12v9"/></symbol>
+  <symbol id="icon-fleet" viewBox="0 0 24 24"><path d="M2 6h12v11H2zM14 10h4l4 4v3h-8z"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/></symbol>
+  <symbol id="icon-tracking" viewBox="0 0 24 24"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0z"/><circle cx="12" cy="10" r="3"/></symbol>
+  <symbol id="icon-notifications" viewBox="0 0 24 24"><path d="M5 17h14l-2-4V9a5 5 0 0 0-10 0v4zM10 20h4"/></symbol>
+  <symbol id="icon-accounts" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21v-2a7 7 0 0 1 14 0v2M16 4a4 4 0 0 1 0 8M18 15a6 6 0 0 1 4 6"/></symbol>
+</svg>
+<div class="shell">
+  <aside class="sidebar">
+    <button class="brandmark" (click)="navigate('home')" aria-label="LogiTrack, accueil">
+      <span class="brand-icon">LT</span><span>LogiTrack<small>Transport routier</small></span>
+    </button>
+    <div class="nav-caption">ESPACE LOGISTIQUE</div>
+    <nav aria-label="Navigation principale">
+      @for (link of links; track link.id) {
+        @if (link.id !== 'accounts' || auth.actor()?.admin) {
+        <button class="nav-item" [class.active]="section() === link.id"
+          [attr.aria-current]="section() === link.id ? 'page' : null" (click)="navigate(link.id)">
+          <svg class="ui-icon" aria-hidden="true"><use [attr.href]="'#icon-' + link.id"/></svg>{{ link.label }}
+        </button>
+        }
+      }
+    </nav>
+    <div class="sidebar-footer"><span class="status-dot"></span> LogiTrack <small>Plateforme de transport</small></div>
+  </aside>
+  <div class="workspace">
+    <header class="topbar">
+      <div><span class="eyebrow">PORTAIL LOGITRACK</span><p>{{ auth.authenticated() ? 'Espace de travail' : 'Bienvenue à bord' }}</p></div>
+      @if (auth.authenticated()) {
+        <div class="account-actions"><span>{{ auth.actor()?.name }}</span>
+          <button class="quiet" (click)="auth.logout()">Déconnexion</button></div>
+      } @else {
+        <button (click)="login()">Se connecter</button>
+      }
+    </header>
+    <main>
+      @if (auth.error() && loginAttempted()) { <p role="alert">{{ auth.error() }}</p> }
+      @if (section() === 'home') {
+        @if (auth.actor()?.carrier) {
+          <section class="content-card">
+            <h2>Votre véhicule de transport</h2>
+            <p>Complétez ou consultez votre inscription Fleet avant de proposer un transport.</p>
+            <button (click)="navigate('fleet')">Mon inscription et mon véhicule</button>
+          </section>
+        }
+        <section class="hero">
+          <div class="hero-copy">
+            <p class="hero-label"><span class="status-dot"></span> ESPACE LOGISTIQUE</p>
+            <h1>Chaque livraison<br> a <em>son histoire.</em><br> Suivez la vôtre.</h1>
+            <p>Gérez vos demandes, comparez les offres et suivez vos expéditions depuis un espace commun.</p>
+            <div class="hero-actions">
+              <button class="light-button" (click)="navigate('shipments')">Demandes et offres →</button>
+              @if (!auth.authenticated()) { <button class="hero-secondary" (click)="login()">Se connecter</button> }
+            </div>
+          </div>
+          <div class="map-art" role="img" aria-label="Illustration d’un trajet de transport, sans données GPS réelles">
+            <div class="map-title">APERÇU DU TRAJET</div>
+            <svg viewBox="0 0 320 160" aria-hidden="true">
+              <path class="route-shadow" d="M35 117 C75 124 82 73 126 86 S186 122 209 75 S253 42 282 35"/>
+              <path class="route-line" d="M35 117 C75 124 82 73 126 86 S186 122 209 75 S253 42 282 35"/>
+              <circle cx="35" cy="117" r="7" fill="#087b71" stroke="white" stroke-width="3"/>
+              <circle cx="282" cy="35" r="7" fill="#d38562" stroke="white" stroke-width="3"/>
+              <circle cx="209" cy="75" r="8" fill="#087b71" stroke="white" stroke-width="3"/>
+              <text x="12" y="145">Départ</text><text x="236" y="20">Arrivée</text>
+            </svg>
+            <small>Illustration du parcours</small>
+          </div>
+        </section>
+        <div class="section-heading"><p class="eyebrow">VOS FONCTIONNALITÉS</p><h2>Avancez à votre rythme.</h2></div>
+        <div class="feature-grid">
+          <button class="feature" (click)="navigate('shipments')"><span class="feature-icon"><svg class="ui-icon" aria-hidden="true"><use href="#icon-shipments"/></svg></span><strong>Demandes et offres</strong><span>Publier une demande et comparer les propositions.</span><b>Ouvrir →</b></button>
+          <button class="feature" (click)="navigate('fleet')"><span class="feature-icon amber"><svg class="ui-icon" aria-hidden="true"><use href="#icon-fleet"/></svg></span><strong>Gestion de flotte</strong><span>Gérer les chauffeurs et les véhicules.</span><b>Ouvrir →</b></button>
+          <button class="feature" (click)="navigate('tracking')"><span class="feature-icon blue"><svg class="ui-icon" aria-hidden="true"><use href="#icon-tracking"/></svg></span><strong>Suivi de mission</strong><span>Consulter la dernière position d’une expédition.</span><b>Ouvrir →</b></button>
+          <button class="feature" (click)="navigate('notifications')"><span class="feature-icon purple"><svg class="ui-icon" aria-hidden="true"><use href="#icon-notifications"/></svg></span><strong>Notifications</strong><span>Retrouver les informations de votre compte.</span><b>Ouvrir →</b></button>
+        </div>
+      } @else if (!auth.authenticated()) {
+        <section class="content-card"><h1>Connexion requise</h1>
+          <p>Connectez-vous avec votre compte LogiTrack pour accéder à cet espace.</p>
+          <button (click)="login()">Se connecter</button></section>
+      } @else if (section() === 'shipments') {
+        @if (auth.actor(); as actor) {
+          @if (actor.client || actor.carrier) { <app-shipments [actor]="actor" (trackShipment)="trackShipment($event)" /> }
+          @else { <p role="alert">Cet espace est réservé aux clients et transporteurs.</p> }
+        } @else { <p role="alert">Identité indisponible. Reconnectez-vous.</p> }
+      } @else if (section() === 'fleet') {
+        @if (auth.actor(); as actor) {
+          @if (actor.carrier || actor.admin) { <app-fleet [actor]="actor" /> }
+          @else { <p role="alert">La gestion de flotte est réservée aux transporteurs et administrateurs.</p> }
+        } @else { <p role="alert">Identité indisponible. Reconnectez-vous.</p> }
+      } @else if (section() === 'accounts') {
+        @if (auth.actor()?.admin) { <app-accounts /> }
+        @else { <p role="alert">Accès administrateur requis.</p> }
+      } @else {
+        <app-workspace [section]="section()" [initialShipmentId]="trackingId()" />
+      }
+    </main>
+  </div>
+</div>

@@ -8,11 +8,14 @@ import java.util.stream.Collectors;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.authorization.AuthorizationDecision;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.web.SecurityFilterChain;
 
@@ -31,11 +34,9 @@ import org.springframework.security.web.SecurityFilterChain;
  *       so the service starts and is testable without Keycloak.</li>
  * </ul>
  *
- * <p>Open decision (with the other developer + Keycloak realm): role-based
- * authorization. Until it is agreed, the secured chain requires a valid
- * (optionally audience-checked) token but does not restrict who may mutate the
- * fleet. This also governs the internal Shipment -> Fleet reservation call,
- * which will need a service account / role.
+ * <p>Reservation endpoints require the shipment-service client and the
+ * tracking-service realm role. Fleet mutations require administrator or carrier
+ * privileges and ownership checks.
  */
 @Configuration
 @EnableWebSecurity
@@ -55,6 +56,28 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 // Health and OpenAPI accessible without authentication (dev)
                 .requestMatchers("/actuator/health", "/actuator/info", "/v3/api-docs/**", "/swagger-ui/**").permitAll()
+                .requestMatchers("/api/reservations", "/api/reservations/**").access((authentication, context) -> {
+                    var principal = authentication.get();
+                    boolean allowed = principal instanceof JwtAuthenticationToken jwt
+                            && "shipment-service".equals(jwt.getToken().getClaimAsString("azp"))
+                            && principal.getAuthorities().stream()
+                                .anyMatch(a -> a.getAuthority().equals("ROLE_TRACKING-SERVICE"));
+                    return new AuthorizationDecision(allowed);
+                })
+                .requestMatchers("/api/transporteurs/onboarding")
+                    .hasAnyRole("TRANSPORTEUR", "CARRIER")
+                .requestMatchers(HttpMethod.POST, "/api/utilisateurs", "/api/transporteurs")
+                    .hasAnyRole("ADMIN", "ADMINISTRATEUR")
+                .requestMatchers(HttpMethod.PUT, "/api/utilisateurs/**", "/api/transporteurs/**")
+                    .hasAnyRole("ADMIN", "ADMINISTRATEUR")
+                .requestMatchers(HttpMethod.DELETE, "/api/utilisateurs/**", "/api/transporteurs/**")
+                    .hasAnyRole("ADMIN", "ADMINISTRATEUR")
+                .requestMatchers(HttpMethod.POST, "/api/chauffeurs", "/api/vehicules")
+                    .hasAnyRole("ADMIN", "ADMINISTRATEUR", "TRANSPORTEUR", "CARRIER")
+                .requestMatchers(HttpMethod.PATCH, "/api/chauffeurs/**", "/api/vehicules/**")
+                    .hasAnyRole("ADMIN", "ADMINISTRATEUR", "TRANSPORTEUR", "CARRIER")
+                .requestMatchers(HttpMethod.DELETE, "/api/chauffeurs/**", "/api/vehicules/**")
+                    .hasAnyRole("ADMIN", "ADMINISTRATEUR", "TRANSPORTEUR", "CARRIER")
                 // The rest requires a valid JWT (signature + issuer, and audience when configured).
                 .anyRequest().authenticated()
             )

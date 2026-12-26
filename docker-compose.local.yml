@@ -1,0 +1,236 @@
+# LogiTrack — Stack locale pour développement et démo
+# Usage : docker-compose -f docker-compose.local.yml up -d
+#
+# Profils :
+#   - local (défaut) : H2 en mémoire, pas d'infra externe requise
+#   - supabase        : PostgreSQL + Keycloak + RabbitMQ réels
+#
+# Pour basculer : SPRING_PROFILES_ACTIVE=supabase + variables d'env (voir .env.example)
+
+
+
+services:
+  # ============================================================
+  # KEYCLOAK — Identity Provider (OIDC)
+  # ============================================================
+  keycloak:
+    image: quay.io/keycloak/keycloak:24.0
+    command: start-dev --import-realm
+    environment:
+      KC_HOSTNAME_URL: http://localhost:8080
+      KC_HEALTH_ENABLED: "true"
+      KC_DB: dev-file
+      DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD:?Run prepare-demo-env.sh}
+      DEMO_SHIPMENT_SECRET: ${DEMO_SHIPMENT_SECRET:?Run prepare-demo-env.sh}
+      DEMO_TRACKING_SECRET: ${DEMO_TRACKING_SECRET:?Run prepare-demo-env.sh}
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./keycloak/realm-export.json:/opt/keycloak/data/import/logitrack-realm.json:ro
+    healthcheck:
+      test: ["CMD", "bash", "-ec", "exec 3<>/dev/tcp/127.0.0.1/8080; printf 'GET /health/ready HTTP/1.0\r\nHost: localhost\r\n\r\n' >&3; grep -q '200 OK' <&3"]
+      start_period: 180s
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - logitrack-network
+
+  # ============================================================
+  # POSTGRESQL + POSTGIS — Base de données partagée
+  # ============================================================
+  postgres:
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_DB: logitrack
+      POSTGRES_USER: logitrack
+      POSTGRES_PASSWORD: logitrack
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./scripts/init-schemas.sql:/docker-entrypoint-initdb.d/init-schemas.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U logitrack -d logitrack"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - logitrack-network
+
+  # ============================================================
+  # RABBITMQ — Message Broker (management UI sur :15672)
+  # ============================================================
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    environment:
+      RABBITMQ_DEFAULT_USER: shipment-demo
+      RABBITMQ_DEFAULT_PASS: local-demo-only
+      RABBITMQ_DEFAULT_VHOST: /
+      RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS: '-rabbitmq_management load_definitions "/etc/rabbitmq/definitions.json"'
+    ports:
+      - "127.0.0.1:5672:5672"    # AMQP
+      - "127.0.0.1:15672:15672"  # Management UI
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+      # Topologie et compte local sans rôle administrateur, limité à la publication.
+      - ./rabbitmq/demo-topology.json:/etc/rabbitmq/definitions.json:ro
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "check_running"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - logitrack-network
+
+  # ============================================================
+  # IDENTITY & FLEET SERVICE (Java / Spring Boot) — Port 8081
+  # ============================================================
+  identity-fleet-service:
+    build:
+      context: ./backend/java/identity-fleet-service
+      dockerfile: Dockerfile
+    environment:
+      # Profil : local (H2) ou supabase (PostgreSQL)
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-local}
+      # Datasource (H2 par défaut, PostgreSQL si supabase)
+      SPRING_DATASOURCE_URL: ${DATASOURCE_URL:-jdbc:h2:mem:logitrack;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE}
+      SPRING_DATASOURCE_USERNAME: ${DATASOURCE_USERNAME:-sa}
+      SPRING_DATASOURCE_PASSWORD: ${DATASOURCE_PASSWORD:-}
+      SPRING_DATASOURCE_DRIVER_CLASS_NAME: ${DATASOURCE_DRIVER_CLASS_NAME:-org.h2.Driver}
+      # Flyway
+      SPRING_FLYWAY_ENABLED: ${FLYWAY_ENABLED:-true}
+      SPRING_FLYWAY_LOCATIONS: classpath:db/migration
+      SPRING_FLYWAY_SCHEMAS: identity_fleet
+      SPRING_FLYWAY_DEFAULT_SCHEMA: identity_fleet
+      SPRING_FLYWAY_BASELINE_ON_MIGRATE: "true"
+      # JPA/Hibernate
+      SPRING_JPA_HIBERNATE_DDL_AUTO: ${SPRING_JPA_HIBERNATE_DDL_AUTO:-none}
+      SPRING_JPA_PROPERTIES_HIBERNATE_DIALECT: ${HIBERNATE_DIALECT:-org.hibernate.dialect.H2Dialect}
+      # RabbitMQ
+      SPRING_RABBITMQ_HOST: ${RABBITMQ_HOST:-rabbitmq}
+      SPRING_RABBITMQ_PORT: ${RABBITMQ_PORT:-5672}
+      SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-shipment-demo}
+      SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-local-demo-only}
+      # Keycloak / OAuth2
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: ${KEYCLOAK_ISSUER_URI:-http://localhost:8080/realms/logitrack}
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: ${KEYCLOAK_JWK_SET_URI:-http://keycloak:8080/realms/logitrack/protocol/openid-connect/certs}
+      SECURITY_OAUTH2_ENABLED: ${KEYCLOAK_ENABLED:-true}
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_AUDIENCES: logitrack-fleet-api
+      # Server
+      SERVER_PORT: ${SERVER_PORT:-8081}
+      # Event publisher (outbox → RabbitMQ)
+      EVENT_PUBLISHER_EXCHANGE: ${EVENT_PUBLISHER_EXCHANGE:-logitrack.events}
+      EVENT_PUBLISHER_BATCH_SIZE: ${EVENT_PUBLISHER_BATCH_SIZE:-100}
+      EVENT_PUBLISHER_POLL_INTERVAL_MS: ${EVENT_PUBLISHER_POLL_INTERVAL_MS:-5000}
+      # Fleet reservation client (pour Shipment)
+      LOGITRACK_FLEET_RESERVATION_ENABLED: "true"
+      LOGITRACK_FLEET_RESERVATION_BASE_URL: "http://identity-fleet-service:8081"
+    ports:
+      - "127.0.0.1:8081:8081"
+    depends_on:
+      keycloak:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - logitrack-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8081/actuator/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+
+  # ============================================================
+  # SHIPMENT SERVICE (Java / Spring Boot) — Port 8082
+  # ============================================================
+  shipment-service:
+    build:
+      context: ./backend/java/shipment-service
+      dockerfile: Dockerfile
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-local}
+      SPRING_DATASOURCE_URL: ${DATASOURCE_URL:-jdbc:h2:mem:logitrack;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE}
+      SPRING_DATASOURCE_USERNAME: ${DATASOURCE_USERNAME:-sa}
+      SPRING_DATASOURCE_PASSWORD: ${DATASOURCE_PASSWORD:-}
+      SPRING_DATASOURCE_DRIVER_CLASS_NAME: ${DATASOURCE_DRIVER_CLASS_NAME:-org.h2.Driver}
+      SPRING_FLYWAY_ENABLED: ${FLYWAY_ENABLED:-true}
+      SPRING_FLYWAY_LOCATIONS: classpath:db/migration
+      SPRING_FLYWAY_SCHEMAS: shipment
+      SPRING_FLYWAY_DEFAULT_SCHEMA: shipment
+      SPRING_FLYWAY_BASELINE_ON_MIGRATE: "true"
+      SPRING_JPA_HIBERNATE_DDL_AUTO: ${SPRING_JPA_HIBERNATE_DDL_AUTO:-none}
+      SPRING_JPA_PROPERTIES_HIBERNATE_DIALECT: ${HIBERNATE_DIALECT:-org.hibernate.dialect.H2Dialect}
+      SPRING_RABBITMQ_HOST: ${RABBITMQ_HOST:-rabbitmq}
+      SPRING_RABBITMQ_PORT: ${RABBITMQ_PORT:-5672}
+      SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-shipment-demo}
+      SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-local-demo-only}
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: ${KEYCLOAK_ISSUER_URI:-http://localhost:8080/realms/logitrack}
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: ${KEYCLOAK_JWK_SET_URI:-http://keycloak:8080/realms/logitrack/protocol/openid-connect/certs}
+      SECURITY_OAUTH2_ENABLED: ${KEYCLOAK_ENABLED:-true}
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_AUDIENCES: logitrack-shipment-api
+      LOGITRACK_FLEET_OAUTH2_TOKEN_URI: http://keycloak:8080/realms/logitrack/protocol/openid-connect/token
+      LOGITRACK_FLEET_OAUTH2_CLIENT_ID: shipment-service
+      LOGITRACK_FLEET_OAUTH2_CLIENT_SECRET: ${DEMO_SHIPMENT_SECRET:?Run prepare-demo-env.sh}
+      SERVER_PORT: ${SERVER_PORT:-8082}
+      # Event publisher
+      EVENT_PUBLISHER_EXCHANGE: ${EVENT_PUBLISHER_EXCHANGE:-logitrack.events}
+      EVENT_PUBLISHER_BATCH_SIZE: ${EVENT_PUBLISHER_BATCH_SIZE:-100}
+      EVENT_PUBLISHER_POLL_INTERVAL_MS: ${EVENT_PUBLISHER_POLL_INTERVAL_MS:-5000}
+      # Fleet reservation client
+      LOGITRACK_FLEET_RESERVATION_ENABLED: "true"
+      LOGITRACK_FLEET_RESERVATION_BASE_URL: "http://identity-fleet-service:8081"
+    ports:
+      - "127.0.0.1:8082:8082"
+    depends_on:
+      keycloak:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      identity-fleet-service:
+        condition: service_healthy
+    networks:
+      - logitrack-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8082/actuator/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+
+  # ============================================================
+  # GATEWAY YARP (.NET) — Optionnel, si Amine a build l'image
+  # ============================================================
+  # gateway:
+  #   build:
+  #     context: ./backend/dotnet/gateway
+  #     dockerfile: Dockerfile
+  #   environment:
+  #     ASPNETCORE_ENVIRONMENT: Development
+  #     YARP_ROUTES__SHIPMENTS__CLUSTER: shipment-cluster
+  #     YARP_ROUTES__SHIPMENTS__MATCH__PATH: "/api/shipments/{**catch-all}"
+  #     YARP_CLUSTERS__SHIPMENT_CLUSTER__DESTINATIONS__D1__ADDRESS: "http://shipment-service:8082"
+  #     YARP_ROUTES__FLEET__CLUSTER: fleet-cluster
+  #     YARP_ROUTES__FLEET__MATCH__PATH: "/api/reservations/**"
+  #     YARP_CLUSTERS__FLEET_CLUSTER__DESTINATIONS__D1__ADDRESS: "http://identity-fleet-service:8081"
+  #     YARP_ROUTES__INTERNAL__CLUSTER: internal-cluster
+  #     YARP_ROUTES__INTERNAL__MATCH__PATH: "/internal/**"
+  #     YARP_CLUSTERS__INTERNAL_CLUSTER__DESTINATIONS__D1__ADDRESS: "http://shipment-service:8082"
+  #   ports:
+  #     - "8083:8080"
+  #   depends_on:
+  #     - identity-fleet-service
+  #     - shipment-service
+  #   networks:
+  #     - logitrack-network
+
+networks:
+  logitrack-network:
+    driver: bridge
+
+volumes:
+  pgdata:
+  rabbitmq-data:

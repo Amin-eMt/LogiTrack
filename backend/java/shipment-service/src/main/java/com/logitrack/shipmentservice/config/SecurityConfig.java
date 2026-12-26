@@ -11,6 +11,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
@@ -38,6 +39,9 @@ public class SecurityConfig {
                 .requestMatchers("/actuator/health", "/actuator/info", "/v3/api-docs/**", "/swagger-ui/**").permitAll()
                 .requestMatchers("/internal/shipments/*/assignment").hasRole("TRACKING-SERVICE")
                 .requestMatchers("/internal/**").denyAll()
+                .requestMatchers(HttpMethod.POST, "/api/shipments/requests").hasRole("CLIENT")
+                .requestMatchers(HttpMethod.POST, "/api/shipments/requests/*/offers").hasAnyRole("CARRIER", "TRANSPORTEUR")
+                .requestMatchers(HttpMethod.POST, "/api/shipments/offers/*/accept").hasRole("CLIENT")
                 .anyRequest().authenticated()
             )
             .oauth2ResourceServer(oauth2 -> oauth2

@@ -9,6 +9,7 @@ import com.logitrack.shipmentservice.dto.*;
 import com.logitrack.shipmentservice.exception.ResourceConflictException;
 import com.logitrack.shipmentservice.repository.ShipmentRepository;
 import com.logitrack.shipmentservice.service.*;
+import org.springframework.security.access.AccessDeniedException;
 import java.math.BigDecimal;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -64,14 +65,62 @@ class ShipmentServiceApplicationTests {
 
         AcceptOfferDto acceptance = new AcceptOfferDto();
         acceptance.setOfferId(createdOffer.getId().toString());
-        acceptance.setDriverUserId("driver-1");
-        acceptance.setVehiclePlate("AA-123");
+        long before = shipments.count();
         assignments.acceptOffer(acceptance);
 
         // L'offre est déjà acceptée : le second appel doit être un conflit métier.
         assertThatThrownBy(() -> assignments.acceptOffer(acceptance))
                 .isInstanceOf(ResourceConflictException.class);
-        assertThat(shipments.count()).isEqualTo(1);
+        assertThat(shipments.count()).isEqualTo(before + 1);
+    }
+
+    @Test
+    void resolvesDriverFromTheAcceptedOffer() {
+        CreateShipmentRequestDto request = new CreateShipmentRequestDto();
+        request.setClientUserId("client-driver-check");
+        request.setOrigin("Rabat");
+        request.setDestination("Casablanca");
+        request.setGoodsDescription("Parcel");
+        request.setWeightKg(10);
+        var createdRequest = requests.create(request);
+        CreateOfferDto offer = new CreateOfferDto();
+        offer.setRequestId(createdRequest.getId().toString());
+        offer.setCarrierUserId("carrier-driver-check");
+        offer.setPrice(new BigDecimal("100.00"));
+        offer.setEstimatedDeliveryDays(1);
+        var createdOffer = offers.create(offer);
+        AcceptOfferDto acceptance = new AcceptOfferDto();
+        acceptance.setOfferId(createdOffer.getId().toString());
+        var shipment = assignments.acceptOffer(acceptance);
+        assertThat(shipment.getDriverUserId()).isEqualTo("carrier-driver-check");
+        assertThat(shipment.getVehiclePlate()).isEqualTo("LOCAL-TEST");
+    }
+
+    @Test
+    void anotherClientCannotAcceptOfferForThisRequest() {
+        CreateShipmentRequestDto request = new CreateShipmentRequestDto();
+        request.setClientUserId("request-owner");
+        request.setOrigin("Rabat");
+        request.setDestination("Casablanca");
+        request.setGoodsDescription("Parcel");
+        request.setWeightKg(10);
+        var createdRequest = requests.create(request);
+
+        CreateOfferDto offer = new CreateOfferDto();
+        offer.setRequestId(createdRequest.getId().toString());
+        offer.setCarrierUserId("carrier-owner");
+        offer.setPrice(new BigDecimal("100.00"));
+        offer.setEstimatedDeliveryDays(2);
+        var createdOffer = offers.create(offer);
+
+        AcceptOfferDto acceptance = new AcceptOfferDto();
+        acceptance.setOfferId(createdOffer.getId().toString());
+        long before = shipments.count();
+        assertThatThrownBy(() -> assignments.acceptOffer(acceptance, "another-client"))
+                .isInstanceOf(AccessDeniedException.class);
+        assertThat(shipments.count()).isEqualTo(before);
+        assertThat(requests.findById(createdRequest.getId()).getStatus()).isEqualTo("OPEN");
+        assertThat(offers.findById(createdOffer.getId()).getStatus()).isEqualTo("PENDING");
     }
 
     @Test
