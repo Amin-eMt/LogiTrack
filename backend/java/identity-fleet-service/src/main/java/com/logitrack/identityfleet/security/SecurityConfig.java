@@ -56,6 +56,7 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 // Health and OpenAPI accessible without authentication (dev)
                 .requestMatchers("/actuator/health", "/actuator/info", "/v3/api-docs/**", "/swagger-ui/**").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/registrations").permitAll()
                 .requestMatchers("/api/reservations", "/api/reservations/**").access((authentication, context) -> {
                     var principal = authentication.get();
                     boolean allowed = principal instanceof JwtAuthenticationToken jwt

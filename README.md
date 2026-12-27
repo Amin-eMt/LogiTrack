@@ -1,5 +1,44 @@
 # LogiTrack
 
+## Formulaires d’inscription
+
+Sur la page d’accueil Angular, choisir **Inscription expéditeur** ou
+**Inscription transporteur**. Les deux formulaires créent un compte Keycloak.
+Le transporteur renseigne également son immatriculation et sa capacité en kg.
+Le mot de passe est transmis à Keycloak par Identity & Fleet et n’est pas stocké
+dans la base Fleet. Utiliser HTTPS en dehors du développement local.
+
+L’inscription publique est désactivée par défaut. Elle nécessite un client
+confidentiel Keycloak dédié avec compte de service autorisé à créer les utilisateurs
+et à attribuer les rôles `client` et `carrier` ou `transporteur`. Ne pas utiliser
+un compte administrateur dans Angular. En production, limiter les droits du compte
+de service, ajouter la vérification des e-mails et un contrôle de débit partagé
+à la passerelle.
+
+Pour le Keycloak de la démo locale sur le port 8080, une fois Keycloak démarré,
+exécuter à la racine du dépôt
+
+```powershell
+python scripts/configure-registration-local.py --url http://localhost:8080 --apply
+docker compose --env-file .env.demo --env-file .env.registration -f docker-compose.local.yml up -d --build identity-fleet-service
+```
+
+Keycloak doit déjà être démarré. Pour utiliser le proxy Java local dans Angular,
+lancer depuis `frontend/web-angular` `npm start -- --configuration java-local`,
+puis ouvrir http://localhost:4200 en étant déconnecté.
+
+Le script demande les identifiants administrateur du Keycloak local et crée
+un client dédié sans remplacer un client existant. Le secret généré reste dans
+`.env.registration`, ignoré par Git. Pour un autre environnement, configurer
+`REGISTRATION_ENABLED`, `REGISTRATION_KEYCLOAK_BASE_URL`,
+`REGISTRATION_KEYCLOAK_REALM`, `REGISTRATION_CLIENT_ID`,
+`REGISTRATION_CLIENT_SECRET` et `REGISTRATION_CARRIER_ROLE` côté serveur.
+Le rôle transporteur doit correspondre à celui du realm.
+
+La passerelle YARP doit router `POST /api/registrations` vers Identity & Fleet
+sans exiger de jeton pour cette seule route. Le proxy Angular `java-local`
+inclut déjà cette route.
+
 ## Inscription du transporteur
 
 Le transporteur utilise le même compte Keycloak pour proposer une offre et conduire.

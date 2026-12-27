@@ -2,6 +2,8 @@ package com.logitrack.identityfleet;
 
 import com.logitrack.identityfleet.controller.ReservationController;
 import com.logitrack.identityfleet.controller.CarrierOnboardingController;
+import com.logitrack.identityfleet.controller.RegistrationController;
+import com.logitrack.identityfleet.service.RegistrationService;
 import com.logitrack.identityfleet.service.CarrierOnboardingService;
 import com.logitrack.identityfleet.dto.CarrierOnboardingRequest;
 import com.logitrack.identityfleet.security.SecurityConfig;
@@ -32,7 +34,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest({ReservationController.class, CarrierOnboardingController.class})
+@WebMvcTest({ReservationController.class, CarrierOnboardingController.class, RegistrationController.class})
 @AutoConfigureMockMvc
 @Import(SecurityConfig.class)
 @TestPropertySource(properties = "security.oauth2.enabled=true")
@@ -41,6 +43,7 @@ class ReservationAuthorizationTest {
     @Autowired MockMvc mvc;
     @MockitoBean ReservationService reservationService;
     @MockitoBean CarrierOnboardingService onboarding;
+    @MockitoBean RegistrationService registrations;
     @MockitoBean JwtDecoder jwtDecoder;
 
     @BeforeEach
@@ -57,6 +60,17 @@ class ReservationAuthorizationTest {
                     .claim("realm_access", Map.of("roles", List.of(role)))
                     .build();
         });
+    }
+
+    @Test
+    void registrationIsPublicButCannotCreateAnAdministrator() throws Exception {
+        String valid = "{\"nom\":\"Test\",\"prenom\":\"User\",\"email\":\"user@example.invalid\","
+                + "\"password\":\"test-password-only\",\"type\":\"CLIENT\"}";
+        mvc.perform(post("/api/registrations").contentType(MediaType.APPLICATION_JSON).content(valid))
+                .andExpect(status().isCreated());
+        mvc.perform(post("/api/registrations").contentType(MediaType.APPLICATION_JSON)
+                .content(valid.replace("CLIENT", "ADMINISTRATEUR"))).andExpect(status().isBadRequest());
+        verify(registrations, times(1)).register(any());
     }
 
     @Test

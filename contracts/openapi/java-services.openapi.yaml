@@ -33,6 +33,33 @@ tags:
   - name: Offres
   - name: Affectation
 paths:
+  /api/registrations:
+    post:
+      tags: [Utilisateurs]
+      operationId: registerAccount
+      security: []
+      description: Crée un compte Keycloak et son profil expéditeur ou transporteur.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nom, prenom, email, password, type]
+              properties:
+                nom: { type: string, minLength: 1, maxLength: 100 }
+                prenom: { type: string, minLength: 1, maxLength: 100 }
+                email: { type: string, format: email, maxLength: 255 }
+                password: { type: string, format: password, writeOnly: true, minLength: 8, maxLength: 128 }
+                type: { type: string, enum: [CLIENT, TRANSPORTEUR] }
+                immatriculation: { type: string, maxLength: 20, description: Requis pour un transporteur }
+                capaciteKg: { type: integer, minimum: 1, description: Requis pour un transporteur }
+      responses:
+        '201': { description: Compte et profil créés }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { description: Trop de tentatives }
+        '503': { description: Inscription temporairement indisponible }
   # ============ IDENTITY & FLEET ============
   /api/utilisateurs:
     get:

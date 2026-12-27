@@ -6,12 +6,13 @@ import { AuthService } from './auth.service';
 import { Workspace } from './workspace';
 import { Fleet } from './fleet';
 import { Accounts } from './accounts';
+import { Registration } from './registration';
 
-type Section = 'home' | 'shipments' | 'tracking' | 'notifications' | 'fleet' | 'accounts';
+type Section = 'home' | 'shipments' | 'tracking' | 'notifications' | 'fleet' | 'accounts' | 'register-client' | 'register-carrier';
 
 @Component({
   selector: 'app-root',
-  imports: [Shipments, Workspace, Fleet, Accounts],
+  imports: [Shipments, Workspace, Fleet, Accounts, Registration],
   templateUrl: './app.html',
   styleUrl: './app.css',
 })

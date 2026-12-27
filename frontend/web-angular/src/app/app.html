@@ -31,7 +31,11 @@
         <div class="account-actions"><span>{{ auth.actor()?.name }}</span>
           <button class="quiet" (click)="auth.logout()">Déconnexion</button></div>
       } @else {
-        <button (click)="login()">Se connecter</button>
+        <div class="account-actions">
+          <button class="quiet" (click)="navigate('register-client')">Inscription expéditeur</button>
+          <button class="quiet" (click)="navigate('register-carrier')">Inscription transporteur</button>
+          <button (click)="login()">Se connecter</button>
+        </div>
       }
     </header>
     <main>
@@ -74,6 +78,9 @@
           <button class="feature" (click)="navigate('tracking')"><span class="feature-icon blue"><svg class="ui-icon" aria-hidden="true"><use href="#icon-tracking"/></svg></span><strong>Suivi de mission</strong><span>Consulter la dernière position d’une expédition.</span><b>Ouvrir →</b></button>
           <button class="feature" (click)="navigate('notifications')"><span class="feature-icon purple"><svg class="ui-icon" aria-hidden="true"><use href="#icon-notifications"/></svg></span><strong>Notifications</strong><span>Retrouver les informations de votre compte.</span><b>Ouvrir →</b></button>
         </div>
+      } @else if (section() === 'register-client' || section() === 'register-carrier') {
+        <app-registration [type]="section() === 'register-client' ? 'CLIENT' : 'TRANSPORTEUR'"
+          (cancelled)="navigate('home')" (login)="navigate('home'); login()" />
       } @else if (!auth.authenticated()) {
         <section class="content-card"><h1>Connexion requise</h1>
           <p>Connectez-vous avec votre compte LogiTrack pour accéder à cet espace.</p>
@@ -91,8 +98,8 @@
       } @else if (section() === 'accounts') {
         @if (auth.actor()?.admin) { <app-accounts /> }
         @else { <p role="alert">Accès administrateur requis.</p> }
-      } @else {
-        <app-workspace [section]="section()" [initialShipmentId]="trackingId()" />
+      } @else if (section() === 'tracking' || section() === 'notifications') {
+        <app-workspace [section]="section() === 'tracking' ? 'tracking' : 'notifications'" [initialShipmentId]="trackingId()" />
       }
     </main>
   </div>

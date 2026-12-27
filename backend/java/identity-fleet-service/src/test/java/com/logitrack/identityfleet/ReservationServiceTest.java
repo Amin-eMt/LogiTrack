@@ -8,6 +8,8 @@ import com.logitrack.identityfleet.domain.Vehicule;
 import com.logitrack.identityfleet.dto.ReservationByResourceRequest;
 import com.logitrack.identityfleet.dto.CarrierOnboardingRequest;
 import com.logitrack.identityfleet.service.CarrierOnboardingService;
+import com.logitrack.identityfleet.service.RegistrationProfileService;
+import com.logitrack.identityfleet.dto.RegistrationRequest;
 import com.logitrack.identityfleet.dto.ReservationRequest;
 import com.logitrack.identityfleet.exception.ResourceConflictException;
 import com.logitrack.identityfleet.repository.ChauffeurRepository;
@@ -61,11 +63,28 @@ class ReservationServiceTest {
     @Autowired ReservationRepository reservationRepository;
     @Autowired ReservationService reservationService;
     @Autowired CarrierOnboardingService onboarding;
+    @Autowired RegistrationProfileService registrationProfiles;
     @Autowired com.logitrack.identityfleet.service.UtilisateurService utilisateurService;
     @Autowired com.logitrack.identityfleet.service.VehiculeService vehiculeService;
 
     // Le transporteur persisté : ses ressources (chauffeur/véhicule) référencent sa vraie clé.
     private String transporteurId;
+
+    @Test
+    void registrationPersistsClientAndCarrierProfiles() {
+        var client = new RegistrationRequest("Client", "Test", "client-reg@test.invalid", "test-password-only",
+                RegistrationRequest.AccountType.CLIENT, null, null);
+        registrationProfiles.create("sub-client-reg", client.email(), client);
+        assertThat(utilisateurRepository.findByKeycloakSub("sub-client-reg").orElseThrow().getRole())
+                .isEqualTo(Utilisateur.Role.CLIENT);
+        var carrier = new RegistrationRequest("Carrier", "Test", "carrier-reg@test.invalid", "test-password-only",
+                RegistrationRequest.AccountType.TRANSPORTEUR, "REG-123", 2000);
+        registrationProfiles.create("sub-carrier-reg", carrier.email(), carrier);
+        var registered = onboarding.current("sub-carrier-reg");
+        assertThat(registered.immatriculation()).isEqualTo("REG-123");
+        assertThat(vehiculeRepository.findById(UUID.fromString(registered.vehicleId())).orElseThrow().getCapaciteKg())
+                .isEqualTo(2000);
+    }
 
     @Test
     void onboardingLinksVehicleAndDriverToTheSameSubjectAndReservesWithinCapacity() {

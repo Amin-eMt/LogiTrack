@@ -52,6 +52,16 @@ security:
 server:
   port: ${SERVER_PORT:8081}
 
+logitrack:
+  registration:
+    enabled: ${REGISTRATION_ENABLED:false}
+    keycloak-base-url: ${REGISTRATION_KEYCLOAK_BASE_URL:}
+    realm: ${REGISTRATION_KEYCLOAK_REALM:logitrack}
+    client-id: ${REGISTRATION_CLIENT_ID:}
+    client-secret: ${REGISTRATION_CLIENT_SECRET:}
+    client-role: ${REGISTRATION_CLIENT_ROLE:client}
+    carrier-role: ${REGISTRATION_CARRIER_ROLE:carrier}
+
 management:
   endpoints:
     web:
