@@ -54,6 +54,12 @@
             ]
           },
           "configurations": {
+            "java-local": {
+              "optimization": false,
+              "fileReplacements": [
+                { "replace": "src/app/runtime.ts", "with": "src/app/runtime.local.ts" }
+              ]
+            },
             "production": {
               "budgets": [
                 {
@@ -80,6 +86,10 @@
         "serve": {
           "builder": "@angular/build:dev-server",
           "configurations": {
+            "java-local": {
+              "buildTarget": "web-angular:build:java-local",
+              "proxyConfig": "proxy.java.json"
+            },
             "production": {
               "buildTarget": "web-angular:build:production"
             },

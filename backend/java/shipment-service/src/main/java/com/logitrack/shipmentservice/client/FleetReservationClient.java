@@ -13,13 +13,16 @@ import java.util.UUID;
  */
 public interface FleetReservationClient {
 
+    /** Retourne le véhicule unique du transporteur de l'offre. */
+    String vehiclePlateForCarrier(String carrierUserId);
+
     /**
      * Réserve le chauffeur et le véhicule pour l'expédition donnée.
      *
      * @return l'identifiant de la réservation créée côté Fleet
      * @throws FleetReservationException si la réservation n'est pas possible
      */
-    UUID reserve(UUID shipmentId, String driverUserId, String vehiclePlate);
+    UUID reserve(UUID shipmentId, String driverUserId, String vehiclePlate, String carrierUserId, int weightKg);
 
     /** Libère la réservation de l'expédition (annulation de l'affectation). */
     void release(UUID shipmentId);

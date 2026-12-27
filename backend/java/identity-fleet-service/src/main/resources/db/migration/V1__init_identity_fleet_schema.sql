@@ -1,8 +1,6 @@
 -- LogiTrack - Identity & Fleet microservice
 -- Schéma dédié : identity_fleet
--- Migration V1 : création du schéma
-
-CREATE SCHEMA IF NOT EXISTS identity_fleet;
+-- Migration V1 : tables du schéma provisionné par l'infrastructure
 
 SET search_path TO identity_fleet;
 

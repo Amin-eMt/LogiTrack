@@ -1,14 +1,17 @@
 # LogiTrack — contrat REST des services Java (Identity & Fleet + Shipment)
 #
-# Statut : PROPOSITION à valider avec Amine (dossier contracts/openapi était vide).
+# Statut : EN COURS D'ALIGNEMENT avec le code et de revue avec Marouane.
 # Source : rédigée depuis le code réel des deux services (2026-12-18).
 #   - Identity & Fleet :  backend/java/identity-fleet-service  (port 8081)
 #   - Shipment           :  backend/java/shipment-service       (port 8082)
 #
 # À trancher ensemble (voir la liste « Décisions ouvertes » en fin de fichier) :
-#   * rôles/autorisation par participant (actuellement : un jeton valide suffit),
+#   * autorisation des lectures et des autres opérations Fleet encore à préciser,
 #   * appuis YARP (ces routes /api/** seront préfixées par la passerelle),
-#   * conventions finales de DTO, pagination et format d'erreur.
+#   * pagination des listes et DTO Fleet (décision de format prise, code à adapter).
+# Format de pagination validé par Amine : page=0, size=20 ; réponse
+# {items, page, size, totalItems}. Les listes ci-dessous décrivent encore le
+# code Java actuel (tableaux) jusqu'à l'implémentation et la revue commune.
 openapi: 3.0.3
 info:
   title: LogiTrack — Services Java (Identity & Fleet, Shipment)
@@ -128,6 +131,42 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/Transporteur' }
         '400': { $ref: '#/components/responses/ValidationError' }
+  /api/transporteurs/onboarding:
+    get:
+      tags: [Transporteurs]
+      operationId: getMyCarrierRegistration
+      description: Profil et véhicule du transporteur identifié par le sub du jeton.
+      responses:
+        '200':
+          description: Profil courant
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CarrierRegistration' }
+        '403': { description: Rôle transporteur requis }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Transporteurs]
+      operationId: registerMyCarrierVehicle
+      description: Crée ou relie le profil et son unique véhicule au sub Keycloak authentifié. Une répétition identique est idempotente.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [immatriculation, capaciteKg]
+              properties:
+                immatriculation: { type: string, minLength: 1, maxLength: 20 }
+                capaciteKg: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: Profil et véhicule enregistrés
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CarrierRegistration' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { description: Rôle transporteur et identité Keycloak requis }
+        '409': { $ref: '#/components/responses/Conflict' }
   /api/transporteurs/{id}:
     get:
       tags: [Transporteurs]
@@ -329,7 +368,7 @@ paths:
       tags: [Réservations]
       operationId: reserve
       summary: Réserve chauffeur + véhicule par identifiants internes (UUID)
-      description: Contrat interne ; le service Shipment utilise plutôt /by-resource.
+      description: Réservé aux comptes de service avec le rôle realm tracking-service ; Shipment utilise plutôt /by-resource.
       requestBody:
         required: true
         content:
@@ -340,9 +379,11 @@ paths:
         '400': { $ref: '#/components/responses/ValidationError' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '403': { description: Rôle tracking-service requis }
     get:
       tags: [Réservations]
       operationId: listReservationsByShipment
+      description: Rôle realm tracking-service requis.
       parameters:
         - name: shipmentId
           in: query
@@ -361,7 +402,7 @@ paths:
       tags: [Réservations]
       operationId: reserveByResource
       summary: Réserve par identifiants métier (chauffeur par utilisateur, véhicule par immatriculation)
-      description: C'est le contrat appelé par le service Shipment à l'acceptation d'une offre.
+      description: Contrat appelé par Shipment à l'acceptation d'une offre ; rôle realm tracking-service requis.
       requestBody:
         required: true
         content:
@@ -372,19 +413,23 @@ paths:
         '400': { $ref: '#/components/responses/ValidationError' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '403': { description: Rôle tracking-service requis }
   /api/reservations/{shipmentId}:
     get:
       tags: [Réservations]
       operationId: getActiveReservation
       summary: Réservation active de l'expédition
+      description: Rôle realm tracking-service requis.
       parameters: [ { $ref: '#/components/parameters/ShipmentId' } ]
       responses:
         '200': { $ref: '#/components/responses/Reservation' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /api/reservations/{shipmentId}/release:
     post:
       tags: [Réservations]
       operationId: releaseReservation
       summary: Libère la réservation de l'expédition
+      description: Rôle realm tracking-service requis.
       parameters: [ { $ref: '#/components/parameters/ShipmentId' } ]
       responses:
         '204': { description: Réservation libérée }
@@ -408,6 +453,7 @@ paths:
       tags: [Demandes]
       operationId: createRequest
       summary: Crée une demande de transport (statut OPEN)
+      description: Rôle client requis ; clientUserId doit être égal au sub du jeton Keycloak.
       requestBody:
         required: true
         content:
@@ -416,6 +462,7 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/ShipmentRequest' }
         '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { description: Rôle client absent ou clientUserId différent du sub du jeton }
   /api/shipments/requests/{id}:
     get:
       tags: [Demandes]
@@ -442,6 +489,7 @@ paths:
       tags: [Offres]
       operationId: createOffer
       summary: Dépose une offre sur une demande (statut PENDING)
+      description: Rôle carrier ou transporteur requis ; carrierUserId doit être égal au sub du jeton Keycloak.
       parameters: [ { $ref: '#/components/parameters/RequestPathId' } ]
       requestBody:
         required: true
@@ -452,6 +500,7 @@ paths:
         '200': { $ref: '#/components/responses/Offer' }
         '400': { $ref: '#/components/responses/ValidationError' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '403': { description: Rôle transporteur absent ou carrierUserId différent du sub du jeton }
   /api/shipments/requests/{requestId}/offers/{offerId}:
     get:
       tags: [Offres]
@@ -472,16 +521,13 @@ paths:
         Accepte une offre : demande → ACCEPTED, création d'une expédition ASSIGNED,
         et réservation flotte (chauffeur + véhicule) auprès d'Identity & Fleet.
         Si la réservation échoue, toute l'opération est annulée (rollback transactionnel).
+      description: Rôle client requis ; seul le client propriétaire de la demande peut accepter l'offre.
       parameters: [ { $ref: '#/components/parameters/OfferPathId' } ]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/AcceptOfferDto' }
       responses:
         '200': { $ref: '#/components/responses/Shipment' }
         '400': { $ref: '#/components/responses/ValidationError' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '403': { description: Rôle client absent ou demande appartenant à un autre client }
         '409':
           $ref: '#/components/responses/Conflict'
           description: Offre déjà acceptée, demande non ouverte, ou double expédition.
@@ -635,16 +681,19 @@ components:
         shipmentId: { type: string, format: uuid }
         chauffeurId: { type: string, format: uuid }
         vehiculeId: { type: string, format: uuid }
-      required: [shipmentId, chauffeurId, vehiculeId]
+        carrierUserId: { type: string, description: sub Keycloak du transporteur de l'offre persistée }
+      required: [shipmentId, chauffeurId, vehiculeId, carrierUserId]
 
     ReservationByResourceRequest:
       type: object
       description: Réservation par identifiants métier, contrat appelé par Shipment.
       properties:
         shipmentId: { type: string, format: uuid }
-        driverUserId: { type: string, description: = utilisateur du chauffeur }
+        carrierUserId: { type: string, description: sub Keycloak du transporteur de l'offre persistée }
+        driverUserId: { type: string, description: sub Keycloak du chauffeur }
         vehiclePlate: { type: string, description: = immatriculation du véhicule }
-      required: [shipmentId, driverUserId, vehiclePlate]
+        weightKg: { type: integer, minimum: 1, description: Poids de la demande persistée }
+      required: [shipmentId, driverUserId, vehiclePlate, carrierUserId, weightKg]
 
     ShipmentRequestDto:
       type: object
@@ -690,13 +739,18 @@ components:
         estimatedDeliveryDays: { type: integer, exclusiveMinimum: 0 }
       required: [carrierUserId, requestId, price, estimatedDeliveryDays]
 
-    AcceptOfferDto:
+    CarrierRegistration:
       type: object
       properties:
-        offerId: { type: string, description: Rempli depuis le chemin ; présent pour info }
-        driverUserId: { type: string }
-        vehiclePlate: { type: string }
-      required: [driverUserId, vehiclePlate]
+        subject: { type: string, description: Sub Keycloak du transporteur et chauffeur }
+        carrierId: { type: string, format: uuid }
+        vehicleId: { type: string, format: uuid, nullable: true }
+        immatriculation: { type: string, nullable: true }
+      required: [subject, carrierId]
+
+    AcceptOfferDto:
+      type: object
+      description: L'identifiant de l'offre vient du chemin. Shipment résout le véhicule et le chauffeur auprès de Fleet.
 
     ShipmentDto:
       type: object
@@ -726,11 +780,15 @@ components:
 
     Error:
       type: object
-      description: Format d'erreur du gestionnaire global (4xx/5xx).
+      description: Problem Details (RFC 9457), renvoyé avec application/problem+json.
+      required: [status, title]
       properties:
+        type: { type: string, format: uri-reference, example: 'about:blank' }
+        title: { type: string }
         status: { type: integer }
-        message: { type: string }
-        timestamp: { $ref: '#/components/schemas/DateTime' }
+        detail: { type: string, description: Détail facultatif ; présent dans les erreurs métier Java. }
+        instance: { type: string, format: uri-reference }
+        traceId: { type: string, description: Extension facultative des API .NET. }
 
     ValidationError:
       allOf:
@@ -786,37 +844,38 @@ components:
     NotFound:
       description: Ressource introuvable
       content:
-        application/json:
+        application/problem+json:
           schema: { $ref: '#/components/schemas/Error' }
-          example: { status: 404, message: 'Offer not found: …' }
+          example: { type: 'about:blank', title: 'Not Found', status: 404, detail: 'Offer not found' }
     Conflict:
       description: Conflit d'état métier (ressource déjà réservée, demande non ouverte, double expédition…)
       content:
-        application/json:
+        application/problem+json:
           schema: { $ref: '#/components/schemas/Error' }
-          example: { status: 409, message: 'Le chauffeur … est déjà réservé' }
+          example: { type: 'about:blank', title: 'Conflict', status: 409, detail: 'Le chauffeur est déjà réservé' }
     BadRequest:
       description: Identifiant mal formé ou argument invalide
       content:
-        application/json:
+        application/problem+json:
           schema: { $ref: '#/components/schemas/Error' }
     ValidationError:
       description: Erreur de validation (400)
       content:
-        application/json:
+        application/problem+json:
           schema: { $ref: '#/components/schemas/ValidationError' }
 
 # ---------------------------------------------------------------------------
 # Décisions ouvertes (à valider avec Amine avant de figer ce contrat)
-#   1. Autorisation : remplacer anyRequest().authenticated() par des règles par
-#      rôle/participant ; définir le compte de service pour l'appel interne
-#      Shipment -> Identity & Fleet (/api/reservations/by-resource).
+#   1. Autorisation : préciser les droits de lecture Shipment et les opérations
+#      Fleet hors réservation. Les écritures Shipment et réservations Fleet ont
+#      désormais des rôles et des contrôles d'identité décrits ci-dessus.
 #   2. Passerelle YARP : préfixe /api/java/… (ou équivalent) pour les routes Java,
 #      et ajout des destinations Java dans la config de la passerelle.
-#   3. Conventions finales : DTO (les contrôleurs Fleet exposent les entités JPA
-#      en JSON — à remplacer par de vrais DTO ?), pagination des listes, et
-#      format d'erreur (le gestionnaire global Java est-il aligné sur le
-#      ProblemDetails .NET d'Amine ?).
+#   3. Pagination cible validée par Amine : page=0, size=20 et réponse
+#      {items, page, size, totalItems}. Les contrôleurs Java renvoient encore
+#      des tableaux : adapter code et schémas avant de figer cette partie.
+#      Les contrôleurs Fleet exposent aussi des entités JPA ; choix DTO ouvert.
+#      Le format d'erreur ProblemDetails est proposé dans cette PR.
 #   4. Numérotation des identifiants (UUID v4 partout, à confirmer) et horodatage UTC.
 #   5. Les événements (voir contracts/events/README.md) sont un contrat séparé,
 #      complémentaire à ce REST.

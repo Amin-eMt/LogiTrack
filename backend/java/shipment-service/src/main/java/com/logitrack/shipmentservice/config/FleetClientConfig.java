@@ -1,6 +1,8 @@
 package com.logitrack.shipmentservice.config;
 
 import com.logitrack.shipmentservice.client.FleetReservationClient;
+import com.logitrack.shipmentservice.client.FleetAccessTokenProvider;
+import org.springframework.beans.factory.annotation.Value;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -27,17 +29,42 @@ public class FleetClientConfig {
 
     @Bean
     @ConditionalOnProperty(name = "logitrack.fleet.reservation.enabled", havingValue = "true")
-    public RestClient fleetRestClient() {
-        return RestClient.builder().build();
+    public RestClient fleetRestClient(
+            @Value("${security.oauth2.enabled:false}") boolean secured,
+            @Value("${logitrack.fleet.oauth2.token-uri:}") String tokenUri,
+            @Value("${logitrack.fleet.oauth2.client-id:}") String clientId,
+            @Value("${logitrack.fleet.oauth2.client-secret:}") String clientSecret) {
+        var builder = RestClient.builder();
+        if (secured || !tokenUri.isBlank()) {
+            if (tokenUri.isBlank() || clientId.isBlank() || clientSecret.isBlank()) {
+                throw new IllegalStateException("Fleet client credentials must be configured when JWT validation is enabled");
+            }
+            var provider = new FleetAccessTokenProvider(RestClient.create(), tokenUri, clientId, clientSecret);
+            builder.requestInterceptor((request, body, execution) -> {
+                request.getHeaders().setBearerAuth(provider.accessToken());
+                return execution.execute(request, body);
+            });
+        }
+        return builder.build();
     }
 
     @Bean
     @ConditionalOnMissingBean(FleetReservationClient.class)
-    public FleetReservationClient noOpFleetReservationClient() {
+    public FleetReservationClient noOpFleetReservationClient(
+            @Value("${security.oauth2.enabled:false}") boolean secured) {
+        if (secured) {
+            throw new IllegalStateException(
+                    "Fleet reservation must be enabled when JWT security is enabled");
+        }
         Logger log = LoggerFactory.getLogger(FleetClientConfig.class);
         return new FleetReservationClient() {
             @Override
-            public UUID reserve(UUID shipmentId, String driverUserId, String vehiclePlate) {
+            public String vehiclePlateForCarrier(String carrierUserId) {
+                return "LOCAL-TEST"; // Profil hors ligne uniquement, sans réservation réelle.
+            }
+
+            @Override
+            public UUID reserve(UUID shipmentId, String driverUserId, String vehiclePlate, String carrierUserId, int weightKg) {
                 log.info("Fleet reservation disabled: skip driver/vehicle reservation for shipment {}", shipmentId);
                 return UUID.randomUUID();
             }

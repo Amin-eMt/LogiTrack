@@ -1,9 +1,9 @@
 # Contrat d'événements LogiTrack
 
 > **Statut : PROPOSITION à valider avec Amine (avant de coder le publieur).**
-> Ce document arrête les conventions d'enveloppe et les **événements produits par le service Shipment**
+> Ce document propose les conventions d'enveloppe et les **événements produits par le service Shipment**
 > (la lane de Marouane). Les événements Tracking d'Amine (`TransportStarted`, `IncidentReported`,
-> `DeliveryConfirmed`) seront ajoutés ici une fois convenus. Rien n'est codé ici : ce n'est que le contrat.
+> `DeliveryConfirmed`) sont en revue à la section 4. Le contrat doit encore être aligné avec le code avant d'être figé.
 
 ## 1. Enveloppe (commune à tous les événements)
 
@@ -47,6 +47,8 @@ recommandé pour filtrer par type sans multiplier les queues de routing).
 
 > À valider avec Amine : exchange topic vs. fanout, et si le GPS/positions **ne doit pas** transiter par RabbitMQ
 > (accord déjà pris dans AGENTS.md : oui, on les envoie par SignalR/REST, pas par files).
+
+**Écart constaté en démo :** le poller Java publie aujourd'hui avec des clés de la forme `shipment.shipmentrequestcreated` et place seulement le payload dans le corps, tandis que ce document propose des clés structurées et une enveloppe versionnée. Les bindings `shipment.*` reçoivent les messages, mais les consommateurs ne doivent pas être codés sur cette divergence avant la revue commune du contrat. Le publieur reçoit `schemaVersion` en paramètre mais écrit actuellement toujours la valeur `1` ; corriger cela avant l'introduction d'une version 2.
 
 ## 3. Événements produits par Shipment (3)
 
@@ -106,7 +108,7 @@ recommandé pour filtrer par type sans multiplier les queues de routing).
 > le libérer en cas d'annulation).
 
 ## 4. Événements produits par Tracking (3)
-> **À valider avec Amine** — propositions de payload basées sur le domaine.
+> **En revue avec Amine et Marouane.** Amine a validé le sens du scan à la livraison : le chauffeur authentifié scanne le QR et recueille une preuve du destinataire. Le type exact de preuve et sa vérification restent à convenir. Les payloads ci-dessous restent des propositions jusqu'à la revue commune.
 
 ### 4.1 `TransportStarted`
 - **Quand** : le chauffeur démarre la mission (via l'app mobile), l'expédition passe `IN_TRANSIT`.
@@ -144,7 +146,7 @@ recommandé pour filtrer par type sans multiplier les queues de routing).
 ```
 
 ### 4.3 `DeliveryConfirmed`
-- **Quand** : la livraison est confirmée par QR token (chauffeur ou destinataire scanne).
+- **Quand** : le chauffeur authentifié scanne le QR de l'expédition et recueille une preuve du destinataire ; Tracking valide le jeton et la preuve avant de confirmer.
 - **Corélation** : l'id de l'expédition.
 - **Consommateurs** : Shipment (passe `DELIVERED`), Notification.
 
@@ -154,12 +156,11 @@ recommandé pour filtrer par type sans multiplier les queues de routing).
   "shipmentId": "5c3b…",
   "deliveryProofId": "d3f4…",
   "confirmedAt": "2026-12-18T14:45:00Z",
-  "confirmedBy": "RECIPIENT",        // DRIVER | RECIPIENT
-  "gpsPosition": { "lat": 33.5731, "lon": -7.5898 },
-  "qrToken": "sha256:abc123…",       // hash du token QR utilisé (pas le token brut)
-  "signatureBase64": "..."           // optionnel : signature du destinataire
+  "confirmedByDriverUserId": "kc-driver-1"
 }
 ```
+
+L'événement transmet seulement l'identifiant de la preuve conservée par Tracking. Il ne contient ni le jeton QR (brut ou dérivé), ni signature, ni position GPS : les consommateurs n'en ont pas besoin pour changer l'état ou notifier les participants. La méthode de collecte de la preuve et la vérification du destinataire doivent être précisées avant l'implémentation de la confirmation.
 
 ## 5. Transitions d'état (rappel)
 - `ShipmentRequest` : `OPEN` → `ACCEPTED` (une offre acceptée) ; `OPEN` → `CANCELLED`.

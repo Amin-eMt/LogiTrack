@@ -2,6 +2,7 @@ package com.logitrack.identityfleet.controller;
 
 import com.logitrack.identityfleet.domain.Vehicule;
 import com.logitrack.identityfleet.service.VehiculeService;
+import com.logitrack.identityfleet.security.FleetMutationAccess;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -13,13 +14,16 @@ import java.util.UUID;
 public class VehiculeController {
 
     private final VehiculeService vehiculeService;
+    private final FleetMutationAccess access;
 
-    public VehiculeController(VehiculeService vehiculeService) {
+    public VehiculeController(VehiculeService vehiculeService, FleetMutationAccess access) {
         this.vehiculeService = vehiculeService;
+        this.access = access;
     }
 
     @PostMapping
     public ResponseEntity<Vehicule> create(@RequestBody Vehicule vehicule) {
+        access.requireCarrier(vehicule.getTransporteurId());
         return ResponseEntity.ok(vehiculeService.create(vehicule));
     }
 
@@ -45,12 +49,14 @@ public class VehiculeController {
 
     @PatchMapping("/{id}/disponible")
     public ResponseEntity<Void> updateDisponible(@PathVariable UUID id, @RequestParam Boolean disponible) {
+        access.requireVehicle(id);
         vehiculeService.updateDisponible(id, disponible);
         return ResponseEntity.ok().build();
     }
 
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable UUID id) {
+        access.requireVehicle(id);
         vehiculeService.delete(id);
         return ResponseEntity.noContent().build();
     }

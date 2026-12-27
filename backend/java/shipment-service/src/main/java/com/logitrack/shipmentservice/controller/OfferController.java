@@ -8,6 +8,9 @@ import java.util.List;
 import java.util.UUID;
 
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -28,7 +31,10 @@ public class OfferController {
 
     @PostMapping
     public ResponseEntity<OfferDto> create(@PathVariable String requestId,
-            @Valid @RequestBody CreateOfferDto dto) {
+            @Valid @RequestBody CreateOfferDto dto, @AuthenticationPrincipal Jwt caller) {
+        if (caller != null && !caller.getSubject().equals(dto.getCarrierUserId())) {
+            throw new AccessDeniedException("Carrier identifier does not match the token subject.");
+        }
         dto.setRequestId(requestId);
         OfferDto created = offerService.create(dto);
         return ResponseEntity.ok(created);
