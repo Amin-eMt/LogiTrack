@@ -7,11 +7,13 @@ param(
     [switch]$SkipTracking,
     [switch]$TestGps,
     [switch]$TestSignalR,
+    [switch]$TestIncident,
     [switch]$TestNotification
 )
 
 $ErrorActionPreference = 'Stop'
 if ($SkipTracking -and $TestGps) { throw 'TestGps requires Tracking.' }
+if ($SkipTracking -and $TestIncident) { throw 'TestIncident requires Tracking.' }
 if ($TestSignalR -and -not $TestGps) { throw 'TestSignalR requires TestGps.' }
 $root = Split-Path -Parent $PSScriptRoot
 $keycloakDir = Join-Path $root 'infrastructure/keycloak'
@@ -264,6 +266,25 @@ try {
             Assert-GetStatus 'Current GPS before mission start' $currentUrl $driver.Token 409 | Out-Null
         }
         Assert-PostStatus 'Assigned driver starts mission' "$TrackingUrl/api/tracking/$($shipment.id)/start" @{} $driver.Token 204
+        if ($TestIncident) {
+            $incident = Post-Json "$TrackingUrl/api/incidents" @{
+                shipmentId = [string]$shipment.id; type = 'DELAY'
+                description = 'Temporary E2E incident smoke test.'
+            } @{ Authorization = "Bearer $($driver.Token)" }
+            if ($incident.shipmentId -ne [string]$shipment.id -or
+                $incident.reportedByDriverUserId -ne $driver.Id -or
+                $incident.type -ne 'DELAY') {
+                throw 'Incident response does not match the active shipment and driver.'
+            }
+            $incidentUrl = "$TrackingUrl/api/incidents/$($incident.id)"
+            Assert-PostStatus 'Other driver cannot report incident' "$TrackingUrl/api/incidents" @{
+                shipmentId = [string]$shipment.id; type = 'DELAY'; description = 'Unauthorized smoke test.'
+            } $otherDriver.Token 403
+            Assert-GetStatus 'Assigned driver reads reported incident' $incidentUrl $driver.Token 200 | Out-Null
+            Assert-GetStatus 'Owning client reads reported incident' $incidentUrl $client.Token 200 | Out-Null
+            Assert-GetStatus 'Other client cannot read reported incident' $incidentUrl $otherClient.Token 403 | Out-Null
+            Write-Output 'Incident smoke passed: assigned driver reports; only driver and owning client can read.'
+        }
         if ($TestGps) {
             if ($TestSignalR) {
                 $driverSocket = Open-TrackingSocket $TrackingUrl $driver.Token

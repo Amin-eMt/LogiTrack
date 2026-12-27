@@ -65,7 +65,8 @@ public sealed class ShipmentAssignmentClient(
             var assignment = await JsonSerializer.DeserializeAsync<ShipmentAssignment>(
                 await response.Content.ReadAsStreamAsync(cancellationToken), JsonOptions, cancellationToken);
             if (assignment is null || assignment.ShipmentId != shipmentId ||
-                string.IsNullOrWhiteSpace(assignment.DriverUserId) || string.IsNullOrWhiteSpace(assignment.Status))
+                string.IsNullOrWhiteSpace(assignment.DriverUserId) || string.IsNullOrWhiteSpace(assignment.Status) ||
+                string.IsNullOrWhiteSpace(assignment.ClientUserId))
                 throw new ShipmentDependencyException("Shipment returned an invalid assignment.");
             return assignment;
         }
