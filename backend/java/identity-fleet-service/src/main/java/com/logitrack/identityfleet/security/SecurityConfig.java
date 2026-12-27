@@ -8,11 +8,14 @@ import java.util.stream.Collectors;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.authorization.AuthorizationDecision;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.web.SecurityFilterChain;
 
@@ -21,13 +24,19 @@ import org.springframework.security.web.SecurityFilterChain;
  * <p>
  * Two mutually exclusive filter chains selected via {@code security.oauth2.enabled}:
  * <ul>
- *   <li>{@code true}  — OAuth2 Resource Server (Keycloak JWT required).
- *       The {@link JwtDecoder} is provided by Spring Boot auto-configuration
- *       from {@code spring.security.oauth2.resourceserver.jwt.issuer-uri} /
- *       {@code jwk-set-uri}.</li>
+ *   <li>{@code true}  — OAuth2 Resource Server (Keycloak JWT required). The
+ *       {@link org.springframework.security.oauth2.jwt.JwtDecoder} is provided
+ *       by Spring Boot auto-configuration from {@code spring.security.oauth2.resourceserver.jwt}
+ *       (issuer-uri / jwk-set-uri), validating the signature and the issuer; when
+ *       {@code spring.security.oauth2.resourceserver.jwt.audiences} is set it
+ *       also validates the audience.</li>
  *   <li>{@code false} / absent — permissive fallback: every request allowed,
  *       so the service starts and is testable without Keycloak.</li>
  * </ul>
+ *
+ * <p>Reservation endpoints require the shipment-service client and the
+ * tracking-service realm role. Fleet mutations require administrator or carrier
+ * privileges and ownership checks.
  */
 @Configuration
 @EnableWebSecurity
@@ -47,13 +56,35 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 // Health and OpenAPI accessible without authentication (dev)
                 .requestMatchers("/actuator/health", "/actuator/info", "/v3/api-docs/**", "/swagger-ui/**").permitAll()
-                // The rest requires a valid JWT
+                .requestMatchers("/api/reservations", "/api/reservations/**").access((authentication, context) -> {
+                    var principal = authentication.get();
+                    boolean allowed = principal instanceof JwtAuthenticationToken jwt
+                            && "shipment-service".equals(jwt.getToken().getClaimAsString("azp"))
+                            && principal.getAuthorities().stream()
+                                .anyMatch(a -> a.getAuthority().equals("ROLE_TRACKING-SERVICE"));
+                    return new AuthorizationDecision(allowed);
+                })
+                .requestMatchers("/api/transporteurs/onboarding")
+                    .hasAnyRole("TRANSPORTEUR", "CARRIER")
+                .requestMatchers(HttpMethod.POST, "/api/utilisateurs", "/api/transporteurs")
+                    .hasAnyRole("ADMIN", "ADMINISTRATEUR")
+                .requestMatchers(HttpMethod.PUT, "/api/utilisateurs/**", "/api/transporteurs/**")
+                    .hasAnyRole("ADMIN", "ADMINISTRATEUR")
+                .requestMatchers(HttpMethod.DELETE, "/api/utilisateurs/**", "/api/transporteurs/**")
+                    .hasAnyRole("ADMIN", "ADMINISTRATEUR")
+                .requestMatchers(HttpMethod.POST, "/api/chauffeurs", "/api/vehicules")
+                    .hasAnyRole("ADMIN", "ADMINISTRATEUR", "TRANSPORTEUR", "CARRIER")
+                .requestMatchers(HttpMethod.PATCH, "/api/chauffeurs/**", "/api/vehicules/**")
+                    .hasAnyRole("ADMIN", "ADMINISTRATEUR", "TRANSPORTEUR", "CARRIER")
+                .requestMatchers(HttpMethod.DELETE, "/api/chauffeurs/**", "/api/vehicules/**")
+                    .hasAnyRole("ADMIN", "ADMINISTRATEUR", "TRANSPORTEUR", "CARRIER")
+                // The rest requires a valid JWT (signature + issuer, and audience when configured).
                 .anyRequest().authenticated()
             )
             .oauth2ResourceServer(oauth2 -> oauth2
                 .jwt(jwt -> jwt
-                    // Authentication via Keycloak JWT (signature + issuer validation).
-                    // The JwtDecoder bean comes from Spring Boot auto-configuration.
+                    // Authentication via Keycloak JWT. The JwtDecoder bean comes from
+                    // Spring Boot auto-configuration (issuer-uri / jwk-set-uri / audiences).
                     .jwtAuthenticationConverter(jwtAuthenticationConverter())
                 )
             );

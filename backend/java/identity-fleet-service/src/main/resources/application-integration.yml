@@ -1,0 +1,15 @@
+# Activer avec --spring.profiles.active=integration et fournir ces variables via l'environnement.
+# Aucune valeur sensible n'est stockée dans le dépôt.
+spring:
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER_URI}
+          jwk-set-uri: ${KEYCLOAK_JWK_SET_URI}
+          audiences:
+            - ${KEYCLOAK_AUDIENCE}
+
+security:
+  oauth2:
+    enabled: true

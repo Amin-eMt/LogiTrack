@@ -25,6 +25,37 @@ Pour arrêter les conteneurs tout en conservant les données, utiliser la comman
 docker compose --env-file infrastructure/keycloak/.env down
 ```
 
-Le realm `logitrack` est importé au premier démarrage avec les rôles `client`, `carrier`, `driver` et `admin`, le client API et les deux clients publics. Keycloak ignore l’import si le realm existe déjà. Pour une instance existante, ajouter les éléments manquants dans la console d’administration.
+Le realm `logitrack` est importé au premier démarrage. Il contient les rôles `client`, `carrier`, `driver`, `admin`, `transporteur`, `chauffeur` et `tracking-service`. `transporteur` inclut le rôle technique `carrier` ; `chauffeur` inclut `driver`, attendu par les routes .NET. Il contient aussi les clients publics web/mobile, les audiences API .NET/Shipment/Fleet et les clients de service Tracking/Shipment/Fleet. Keycloak ignore l’import si le realm existe déjà.
+
+Après le premier démarrage **et après chaque ajout à un realm existant**, appliquer la configuration de démonstration :
+
+```powershell
+./infrastructure/keycloak/Configure-DemoClients.ps1
+```
+
+Cette commande est rejouable. Elle crée les rôles, clients et audiences manquants, attribue `tracking-service` aux comptes de service Tracking et Shipment, puis demande de vrais jetons `client_credentials` pour contrôler leurs audiences et rôles. Elle écrit les secrets dans `tracking-service.local.json` et `java-services.local.json` dans ce dossier ; ces fichiers sont ignorés par Git et ne doivent pas être envoyés à Marouane. Chaque développeur exécute la commande sur son Keycloak local avec ses propres secrets.
+
+Le client Tracking demande un jeton destiné à `logitrack-shipment-api`. Le client Shipment demande un jeton destiné à `logitrack-identity-fleet-api`. Les clients web et mobile reçoivent les audiences des trois API lorsqu'un utilisateur se connecte. Les API doivent aussi vérifier le jeton et les autorisations de la requête ; une audience seule n'accorde pas un droit métier.
+
+**État du lien Shipment → Fleet :** le client Java ajoute le jeton de service Shipment à `POST /api/reservations/by-resource`. Le parcours protégé de démonstration a vérifié la réservation Fleet et la notification du chauffeur avec `scripts/smoke-protected-notification.ps1`. Ce test utilise H2 local et un RabbitMQ temporaire ; il ne valide pas Supabase.
 
 Voir [le guide de connexion des applications](../../docs/architecture/keycloak-frontend-login.md) pour démarrer Angular et Flutter.
+
+## Compte de service Tracking vers Shipment
+
+Après le démarrage de Keycloak, cette commande configure le client API `logitrack-shipment-api`, le client confidentiel `logitrack-tracking-service`, son rôle de realm `tracking-service` et l'audience Shipment. Elle fonctionne aussi si le realm existe déjà. Elle demande un jeton `client_credentials` et vérifie son audience et son rôle.
+
+```powershell
+./infrastructure/keycloak/Configure-TrackingService.ps1
+```
+
+Le secret est enregistré dans `infrastructure/keycloak/tracking-service.local.json`, ignoré par Git. Pour lancer Tracking dans le même terminal PowerShell :
+
+```powershell
+$trackingCredentials = Get-Content infrastructure/keycloak/tracking-service.local.json | ConvertFrom-Json
+$env:Shipment__ClientId = $trackingCredentials.Shipment__ClientId
+$env:Shipment__ClientSecret = $trackingCredentials.Shipment__ClientSecret
+dotnet run --project backend/dotnet/tracking-delivery-service
+```
+
+Chaque développeur exécute la commande sur son propre Keycloak local. Ne partagez pas le fichier `tracking-service.local.json`. Le test du flux complet attend encore un Shipment Java opérationnel et un jeton de chauffeur valide.

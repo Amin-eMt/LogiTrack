@@ -4,20 +4,24 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.ConstraintMode;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
+import jakarta.persistence.ForeignKey;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 
 @Entity
-@Table(name = "shipment", schema = "shipment")
+@Table(name = "shipment", schema = "shipment",
+        uniqueConstraints = @UniqueConstraint(name = "uq_shipment_request", columnNames = "request_id"))
 public class Shipment {
 
     public enum Status {
@@ -31,6 +35,11 @@ public class Shipment {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "request_id", nullable = false)
     private ShipmentRequest request;
+
+    /** Identifiant de l'offre acceptée qui a déclenché cette expédition. */
+    @NotNull
+    @Column(name = "accepted_offer_id", nullable = false)
+    private UUID acceptedOfferId;
 
     @NotBlank
     @Column(name = "driver_user_id", nullable = false)
@@ -55,9 +64,10 @@ public class Shipment {
         this.updatedAt = LocalDateTime.now();
     }
 
-    public Shipment(ShipmentRequest request, String driverUserId, String vehiclePlate) {
+    public Shipment(ShipmentRequest request, UUID acceptedOfferId, String driverUserId, String vehiclePlate) {
         this();
         this.request = request;
+        this.acceptedOfferId = acceptedOfferId;
         this.driverUserId = driverUserId;
         this.vehiclePlate = vehiclePlate;
     }
@@ -76,6 +86,14 @@ public class Shipment {
 
     public void setRequest(ShipmentRequest request) {
         this.request = request;
+    }
+
+    public UUID getAcceptedOfferId() {
+        return acceptedOfferId;
+    }
+
+    public void setAcceptedOfferId(UUID acceptedOfferId) {
+        this.acceptedOfferId = acceptedOfferId;
     }
 
     public String getDriverUserId() {

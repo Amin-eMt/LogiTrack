@@ -2,12 +2,17 @@ import { ApplicationConfig, importProvidersFrom, inject, provideAppInitializer }
 import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http';
 import { OAuthModule } from 'angular-oauth2-oidc';
 import { AuthService } from './auth.service';
+import { apiBase } from './runtime';
 
 export const appConfig: ApplicationConfig = {
   providers: [
     provideHttpClient(withInterceptorsFromDi()),
     importProvidersFrom(OAuthModule.forRoot({
-      resourceServer: { allowedUrls: ['http://localhost:5000/'], sendAccessToken: true },
+      resourceServer: {
+        allowedUrls: ['/api/shipments', '/api/chauffeurs', '/api/vehicules', '/api/utilisateurs', '/api/transporteurs', '/api/tracking', '/api/notifications', '/auth/check']
+          .map(path => apiBase + path),
+        sendAccessToken: true,
+      },
     })),
     provideAppInitializer(() => inject(AuthService).initialize()),
   ],
