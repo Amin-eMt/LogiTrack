@@ -22,8 +22,11 @@ public sealed class ShipmentAssignedNotificationHandler(InMemoryNotificationStor
             !Guid.TryParse(shipmentIdValue.GetString(), out var shipmentId) || shipmentId == Guid.Empty ||
             !payload.TryGetProperty("driverUserId", out var driverUserIdValue) ||
             driverUserIdValue.ValueKind != JsonValueKind.String ||
-            string.IsNullOrWhiteSpace(driverUserIdValue.GetString()))
-            throw new InvalidDataException("ShipmentAssigned requires shipmentId and driverUserId.");
+            string.IsNullOrWhiteSpace(driverUserIdValue.GetString()) ||
+            !payload.TryGetProperty("status", out var statusValue) ||
+            statusValue.ValueKind != JsonValueKind.String ||
+            statusValue.GetString() != "ASSIGNED")
+            throw new InvalidDataException("ShipmentAssigned requires shipmentId, driverUserId and status ASSIGNED.");
 
         store.Add(driverUserIdValue.GetString()!, "ShipmentAssigned", "Mission affectée",
             "Une nouvelle mission vous a été affectée.", parsedEventId);

@@ -113,6 +113,9 @@ try {
     $shipment.FLEET_RESERVATION_BASE_URL = 'http://localhost:8081'
     $shipment.FLEET_SERVICE_CLIENT_ID = $javaClients.ShipmentServiceClientId
     $shipment.FLEET_SERVICE_CLIENT_SECRET = $javaClients.ShipmentServiceClientSecret
+    $shipment.LOGITRACK_FLEET_OAUTH2_TOKEN_URI = "$issuer/protocol/openid-connect/token"
+    $shipment.LOGITRACK_FLEET_OAUTH2_CLIENT_ID = $javaClients.ShipmentServiceClientId
+    $shipment.LOGITRACK_FLEET_OAUTH2_CLIENT_SECRET = $javaClients.ShipmentServiceClientSecret
     $shipment.RABBITMQ_HOST = 'localhost'
     $shipment.RABBITMQ_USERNAME = $rabbit.RABBITMQ_USERNAME
     $shipment.RABBITMQ_PASSWORD = $rabbit.RABBITMQ_PASSWORD

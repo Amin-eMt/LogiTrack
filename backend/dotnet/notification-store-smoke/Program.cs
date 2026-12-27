@@ -31,12 +31,20 @@ var repeated = await Task.WhenAll(Enumerable.Range(0, 20).Select(_ => Task.Run((
 Check(repeated.Select(item => item.Id).Distinct().Count() == 1 &&
     store.ListFor("owner", 0, 20).TotalItems == 3,
     "repeated event creates one notification even under concurrent processing");
+var sameEventForOther = store.Add("other", "ShipmentAssigned", "Mission affectée",
+    "Message de test.", eventId);
+Check(sameEventForOther.Id != repeated[0].Id &&
+    store.ListFor("other", 0, 20).TotalItems == 2 &&
+    store.Add("other", "ShipmentAssigned", "Mission affectée", "Message de test.", eventId).Id
+        == sameEventForOther.Id,
+    "one event can notify two recipients without duplicating either notification");
 var eventStore = new InMemoryNotificationStore(TimeProvider.System);
 var handler = new ShipmentAssignedNotificationHandler(eventStore);
 var assignedEventId = Guid.NewGuid();
 var assignedBody = JsonSerializer.SerializeToUtf8Bytes(new
 {
-    shipmentId = Guid.NewGuid(), driverUserId = "driver-keycloak-sub", vehiclePlate = "A-123"
+    shipmentId = Guid.NewGuid(), driverUserId = "driver-keycloak-sub", vehiclePlate = "A-123",
+    status = "ASSIGNED"
 });
 Check(handler.Handle("ShipmentAssigned", assignedEventId.ToString(), assignedBody),
     "Java ShipmentAssigned payload creates a notification");
@@ -48,6 +56,20 @@ Check(eventStore.ListFor("owner", 0, 20).TotalItems == 0 &&
     "only the assigned driver receives the notification");
 Check(!handler.Handle("OfferAccepted", Guid.NewGuid().ToString(), assignedBody),
     "unhandled event types are ignored");
+var wrongStatusBody = JsonSerializer.SerializeToUtf8Bytes(new
+{
+    shipmentId = Guid.NewGuid(), driverUserId = "driver-keycloak-sub", status = "CANCELLED"
+});
+try
+{
+    handler.Handle("ShipmentAssigned", Guid.NewGuid().ToString(), wrongStatusBody);
+    throw new Exception("ShipmentAssigned with wrong status was accepted.");
+}
+catch (InvalidDataException)
+{
+    Check(eventStore.ListFor("driver-keycloak-sub", 0, 20).TotalItems == 1,
+        "non-assigned shipment does not notify the driver");
+}
 try
 {
     handler.Handle("ShipmentAssigned", "invalid-id", assignedBody);

@@ -10,7 +10,8 @@ public interface ITrackingPositionPublisher
         GpsMeasurement measurement, CancellationToken cancellationToken);
 }
 
-public sealed class SignalRTrackingPositionPublisher(IHubContext<TrackingHub> hub)
+public sealed class SignalRTrackingPositionPublisher(
+    IHubContext<TrackingHub> hub, PositionBroadcastSequencer sequencer)
     : ITrackingPositionPublisher
 {
     public Task PublishAsync(Guid shipmentId, string driverUserId, string? clientUserId,
@@ -20,13 +21,14 @@ public sealed class SignalRTrackingPositionPublisher(IHubContext<TrackingHub> hu
             .Where(subject => !string.IsNullOrWhiteSpace(subject))
             .Distinct(StringComparer.Ordinal)
             .ToArray();
-        return hub.Clients.Users(recipients!).SendCoreAsync("PositionUpdated",
-            [new
-            {
-                shipmentId,
-                latitude = measurement.Coordinates.Latitude,
-                longitude = measurement.Coordinates.Longitude,
-                measuredAtUtc = measurement.MeasuredAtUtc
-            }], cancellationToken);
+        return sequencer.PublishIfNewerAsync(shipmentId, measurement.MeasuredAtUtc,
+            () => hub.Clients.Users(recipients!).SendCoreAsync("PositionUpdated",
+                [new
+                {
+                    shipmentId,
+                    latitude = measurement.Coordinates.Latitude,
+                    longitude = measurement.Coordinates.Longitude,
+                    measuredAtUtc = measurement.MeasuredAtUtc
+                }], cancellationToken), cancellationToken);
     }
 }

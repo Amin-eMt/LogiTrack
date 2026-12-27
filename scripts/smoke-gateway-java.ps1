@@ -13,6 +13,10 @@ $checks = @(
     @{ Path = '/health/shipment'; Expected = 200 },
     @{ Path = '/api/shipments/requests'; Expected = 401 },
     @{ Path = '/api/reservations/by-resource'; Expected = 401 },
+    @{ Path = '/api/vehicules'; Expected = 401 },
+    @{ Path = '/api/chauffeurs'; Expected = 401 },
+    @{ Path = '/api/transporteurs'; Expected = 401 },
+    @{ Path = '/api/utilisateurs'; Expected = 401 },
     @{ Path = '/internal/shipments/smoke'; Expected = 401 }
 )
 

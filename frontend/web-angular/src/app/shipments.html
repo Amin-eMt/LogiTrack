@@ -21,10 +21,11 @@
 
 @if (creating()) {
   <form class="panel" #requestForm="ngForm" (ngSubmit)="create()">
-    <label>Départ<input name="origin" [(ngModel)]="draft.origin" required maxlength="255" pattern=".*\S.*" placeholder="Casablanca"></label>
-    <label>Destination<input name="destination" [(ngModel)]="draft.destination" required maxlength="255" pattern=".*\S.*" placeholder="Tanger"></label>
+    <label>Lieu de départ<input name="origin" [(ngModel)]="draft.origin" required maxlength="255" pattern=".*\S.*" placeholder="Hay Riad, Rabat"></label>
+    <label>Lieu d’arrivée<input name="destination" [(ngModel)]="draft.destination" required maxlength="255" pattern=".*\S.*" placeholder="Agdal, Rabat"></label>
     <label>Marchandise<input name="goods" [(ngModel)]="draft.goodsDescription" required maxlength="255" pattern=".*\S.*"></label>
     <label>Poids (kg)<input type="number" name="weight" [(ngModel)]="draft.weightKg" required min="1" max="2147483647" pattern="[0-9]+"></label>
+    <p class="muted">Indiquez une ville, un quartier ou une adresse précise. Le départ et l’arrivée peuvent être dans la même ville.</p>
     <button [disabled]="busy() || requestForm.invalid">Publier la demande</button>
   </form>
 } @else if (selected(); as row) {

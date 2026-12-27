@@ -60,8 +60,19 @@ public static class KeycloakAuthentication
                                 roles.ValueKind == JsonValueKind.Array)
                             {
                                 foreach (var role in roles.EnumerateArray())
-                                    if (role.ValueKind == JsonValueKind.String && role.GetString() is { } name)
-                                        identity.AddClaim(new Claim(ClaimTypes.Role, name));
+                                {
+                                    if (role.ValueKind != JsonValueKind.String || role.GetString() is not { } name)
+                                        continue;
+
+                                    identity.AddClaim(new Claim(ClaimTypes.Role, name));
+
+                                    // LogiTrack's validated account model uses one carrier account
+                                    // for both offering transport and driving the assigned mission.
+                                    var carrierIsDriver = name.Equals("carrier", StringComparison.OrdinalIgnoreCase) ||
+                                        name.Equals("transporteur", StringComparison.OrdinalIgnoreCase);
+                                    if (carrierIsDriver && !identity.HasClaim(ClaimTypes.Role, "driver"))
+                                        identity.AddClaim(new Claim(ClaimTypes.Role, "driver"));
+                                }
                             }
                         }
                         catch (JsonException)

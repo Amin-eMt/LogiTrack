@@ -78,6 +78,28 @@ Assert(await gps.RecordAsync(shipmentId, driver,
     new GpsMeasurement(measurement.Coordinates, measuredAt.AddMinutes(1)), CancellationToken.None)
     == GpsRecordResult.Recorded, "rejected positions were not saved");
 
+var sequencer = new PositionBroadcastSequencer();
+var firstSendStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+var releaseFirstSend = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+var sentTimes = new List<DateTimeOffset>();
+var newerTime = measuredAt.AddMinutes(2);
+var newerSend = sequencer.PublishIfNewerAsync(shipmentId, newerTime, async () =>
+{
+    firstSendStarted.SetResult();
+    await releaseFirstSend.Task;
+    sentTimes.Add(newerTime);
+}, CancellationToken.None);
+await firstSendStarted.Task;
+var olderSend = sequencer.PublishIfNewerAsync(shipmentId, measuredAt.AddMinutes(1), () =>
+{
+    sentTimes.Add(measuredAt.AddMinutes(1));
+    return Task.CompletedTask;
+}, CancellationToken.None);
+releaseFirstSend.SetResult();
+await Task.WhenAll(newerSend, olderSend);
+Assert(sentTimes.SequenceEqual([newerTime]),
+    "a delayed older SignalR position cannot replace a newer one");
+
 Console.WriteLine("GPS assignment smoke passed.");
 
 static void Assert(bool condition, string scenario)

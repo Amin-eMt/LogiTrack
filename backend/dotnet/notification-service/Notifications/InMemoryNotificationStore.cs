@@ -18,7 +18,7 @@ public sealed record NotificationPage(
 public sealed class InMemoryNotificationStore(TimeProvider clock)
 {
     private readonly ConcurrentDictionary<Guid, NotificationRecord> notifications = new();
-    private readonly Dictionary<Guid, Guid> notificationIdsByEvent = new();
+    private readonly Dictionary<(Guid EventId, string RecipientUserId), Guid> notificationIdsByEvent = new();
     private readonly object eventGate = new();
 
     public NotificationRecord Add(string recipientUserId, string type, string title, string body,
@@ -32,10 +32,11 @@ public sealed class InMemoryNotificationStore(TimeProvider clock)
 
         lock (eventGate)
         {
-            if (notificationIdsByEvent.TryGetValue(sourceEventId.Value, out var existingId))
+            var eventRecipient = (sourceEventId.Value, recipientUserId);
+            if (notificationIdsByEvent.TryGetValue(eventRecipient, out var existingId))
                 return notifications[existingId];
             var entry = Create();
-            notificationIdsByEvent.Add(sourceEventId.Value, entry.Id);
+            notificationIdsByEvent.Add(eventRecipient, entry.Id);
             return entry;
         }
 

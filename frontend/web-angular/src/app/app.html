@@ -9,7 +9,8 @@
 <div class="shell">
   <aside class="sidebar">
     <button class="brandmark" (click)="navigate('home')" aria-label="LogiTrack, accueil">
-      <span class="brand-icon">LT</span><span>LogiTrack<small>Transport routier</small></span>
+      <span class="brand-icon"><svg viewBox="0 0 36 36" aria-hidden="true"><path d="M8 7v20h18"/><circle cx="27" cy="27" r="3"/><circle cx="8" cy="7" r="3"/></svg></span>
+      <span class="brand-name">logi<span class="brand-accent">track</span><small>Transport intelligence</small></span>
     </button>
     <div class="nav-caption">ESPACE LOGISTIQUE</div>
     <nav aria-label="Navigation principale">
@@ -28,7 +29,12 @@
     <header class="topbar">
       <div><span class="eyebrow">PORTAIL LOGITRACK</span><p>{{ auth.authenticated() ? 'Espace de travail' : 'Bienvenue à bord' }}</p></div>
       @if (auth.authenticated()) {
-        <div class="account-actions"><span>{{ auth.actor()?.name }}</span>
+        <div class="account-actions"><div class="account-identity"><strong>{{ auth.actor()?.name }}</strong><small>
+          @if (auth.actor()?.client) { Expéditeur }
+          @if (auth.actor()?.carrier) { Transporteur }
+          @if (auth.actor()?.admin) { Administrateur }
+          @if (!auth.actor()?.client && !auth.actor()?.carrier && !auth.actor()?.admin) { Compte LogiTrack }
+        </small></div>
           <button class="quiet" (click)="auth.logout()">Déconnexion</button></div>
       } @else {
         <button (click)="login()">Se connecter</button>
@@ -55,24 +61,29 @@
             </div>
           </div>
           <div class="map-art" role="img" aria-label="Illustration d’un trajet de transport, sans données GPS réelles">
-            <div class="map-title">APERÇU DU TRAJET</div>
-            <svg viewBox="0 0 320 160" aria-hidden="true">
-              <path class="route-shadow" d="M35 117 C75 124 82 73 126 86 S186 122 209 75 S253 42 282 35"/>
-              <path class="route-line" d="M35 117 C75 124 82 73 126 86 S186 122 209 75 S253 42 282 35"/>
-              <circle cx="35" cy="117" r="7" fill="#087b71" stroke="white" stroke-width="3"/>
-              <circle cx="282" cy="35" r="7" fill="#d38562" stroke="white" stroke-width="3"/>
-              <circle cx="209" cy="75" r="8" fill="#087b71" stroke="white" stroke-width="3"/>
-              <text x="12" y="145">Départ</text><text x="236" y="20">Arrivée</text>
-            </svg>
-            <small>Illustration du parcours</small>
+            <div class="map-top"><div class="map-title">APERÇU DU PARCOURS</div><span class="map-dots" aria-hidden="true">•••</span></div>
+            <div class="route-canvas">
+              <svg viewBox="0 0 420 230" aria-hidden="true">
+                <path class="route-shadow" d="M42 172 C94 174 102 108 157 119 S239 165 270 104 S325 56 374 47"/>
+                <path class="route-line" d="M42 172 C94 174 102 108 157 119 S239 165 270 104 S325 56 374 47"/>
+                <circle cx="42" cy="172" r="9" fill="#087b71" stroke="white" stroke-width="4"/>
+                <circle cx="374" cy="47" r="9" fill="#dc8967" stroke="white" stroke-width="4"/>
+                <circle cx="270" cy="104" r="11" fill="#087b71" stroke="white" stroke-width="4"/>
+              </svg>
+              <div class="place-tag place-origin"><span>Départ</span><strong>Rabat</strong></div>
+              <div class="place-tag place-destination"><span>Arrivée</span><strong>Casablanca</strong></div>
+              <span class="route-pin" aria-hidden="true">↗</span>
+            </div>
+            <div class="map-caption"><span class="map-caption-icon" aria-hidden="true">▰</span><span><strong>Une route, une vue d’ensemble.</strong><small>Illustration, sans données GPS réelles</small></span><span class="map-caption-arrow" aria-hidden="true">↗</span></div>
           </div>
+          <div class="hero-progress" aria-label="Étapes du transport"><span>01 <b>DEMANDE</b></span><span>02 <b>OFFRE</b></span><span>03 <b>MISSION</b></span><span>04 <b>SUIVI</b></span></div>
         </section>
-        <div class="section-heading"><p class="eyebrow">VOS FONCTIONNALITÉS</p><h2>Avancez à votre rythme.</h2></div>
+        <div class="section-heading"><div><p class="eyebrow">UNE PLATEFORME, PLUSIEURS PARCOURS</p><h2>Avancez à votre rythme.</h2></div><p class="section-note">Choisissez l’action qui correspond à votre rôle.</p></div>
         <div class="feature-grid">
-          <button class="feature" (click)="navigate('shipments')"><span class="feature-icon"><svg class="ui-icon" aria-hidden="true"><use href="#icon-shipments"/></svg></span><strong>Demandes et offres</strong><span>Publier une demande et comparer les propositions.</span><b>Ouvrir →</b></button>
-          <button class="feature" (click)="navigate('fleet')"><span class="feature-icon amber"><svg class="ui-icon" aria-hidden="true"><use href="#icon-fleet"/></svg></span><strong>Gestion de flotte</strong><span>Gérer les chauffeurs et les véhicules.</span><b>Ouvrir →</b></button>
-          <button class="feature" (click)="navigate('tracking')"><span class="feature-icon blue"><svg class="ui-icon" aria-hidden="true"><use href="#icon-tracking"/></svg></span><strong>Suivi de mission</strong><span>Consulter la dernière position d’une expédition.</span><b>Ouvrir →</b></button>
-          <button class="feature" (click)="navigate('notifications')"><span class="feature-icon purple"><svg class="ui-icon" aria-hidden="true"><use href="#icon-notifications"/></svg></span><strong>Notifications</strong><span>Retrouver les informations de votre compte.</span><b>Ouvrir →</b></button>
+          <button class="feature" (click)="navigate('shipments')"><span class="feature-number">01</span><span class="feature-icon"><svg class="ui-icon" aria-hidden="true"><use href="#icon-shipments"/></svg></span><strong>Demandes et offres</strong><span>Publier une demande et comparer les propositions.</span><b>Accéder aux demandes <i aria-hidden="true">↗</i></b></button>
+          <button class="feature" (click)="navigate('fleet')"><span class="feature-number">02</span><span class="feature-icon amber"><svg class="ui-icon" aria-hidden="true"><use href="#icon-fleet"/></svg></span><strong>Gestion de flotte</strong><span>Gérer les chauffeurs et les véhicules.</span><b>Voir la flotte <i aria-hidden="true">↗</i></b></button>
+          <button class="feature" (click)="navigate('tracking')"><span class="feature-number">03</span><span class="feature-icon blue"><svg class="ui-icon" aria-hidden="true"><use href="#icon-tracking"/></svg></span><strong>Suivi de mission</strong><span>Consulter la dernière position d’une expédition.</span><b>Ouvrir le suivi <i aria-hidden="true">↗</i></b></button>
+          <button class="feature" (click)="navigate('notifications')"><span class="feature-number">04</span><span class="feature-icon purple"><svg class="ui-icon" aria-hidden="true"><use href="#icon-notifications"/></svg></span><strong>Vos notifications</strong><span>Retrouver les informations de votre compte.</span><b>Voir les notifications <i aria-hidden="true">↗</i></b></button>
         </div>
       } @else if (!auth.authenticated()) {
         <section class="content-card"><h1>Connexion requise</h1>

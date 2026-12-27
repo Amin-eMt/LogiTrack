@@ -28,7 +28,7 @@
 \begin{document}
 \begin{titlepage}
   \centering
-  \includegraphics[width=0.78\textwidth,height=3cm,keepaspectratio]{images/logo-emsi.png}\par
+  \includegraphics[width=0.68\textwidth,height=3cm,keepaspectratio]{images/logo-emsi.png}\par
   \vspace{1cm}
   {\large EMSI -- École Marocaine des Sciences de l'Ingénieur\\[0.3cm]
   5\textsuperscript{e} année en ingénierie informatique et réseaux\par}
@@ -277,10 +277,19 @@ Shipment reste propriétaire des données de l'expédition et de son affectation
 Les applications clientes utilisent des jetons Keycloak. Dans Shipment, le sujet \texttt{sub} du client doit correspondre au propriétaire de la demande lorsqu'il accepte une offre ; le transporteur ne peut pas créer une offre au nom d'un autre compte. Dans Tracking, le chauffeur doit posséder le rôle attendu et son \texttt{sub} doit correspondre au chauffeur affecté. Les appels internes Shipment--Fleet et Tracking--Shipment utilisent des comptes de service et des audiences adaptés. Les secrets de ces clients ne sont pas inclus dans le code source.
 
 \section{Déploiement de la démonstration}
-Les services de la vérification ont été lancés sur le poste de développement : Keycloak dans Docker, Identity \& Fleet et Shipment avec des bases H2 locales, puis Tracking et YARP comme processus .NET. Supabase est un environnement de données partagé du projet, mais la vérification décrite ici n'y a exécuté aucune opération. \textit{[Insérer un diagramme de déploiement représentant uniquement les composants effectivement démarrés dans ce test.]}
+Les services de la vérification ont été lancés sur le poste de développement : Keycloak dans Docker, Identity \& Fleet et Shipment avec des bases H2 locales, puis Tracking et YARP comme processus .NET. Supabase est un environnement de données partagé du projet, mais la vérification décrite ici n'y a exécuté aucune opération. La figure~\ref{fig:deploiement-uml} présente l'architecture de déploiement simplifiée du projet ; elle inclut également les composants de la cible globale qui ne participent pas encore à cette vérification locale.
+
+\clearpage
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\textwidth,height=0.78\textheight,keepaspectratio]{images/deploiement-uml-fourni.jpeg}
+\caption{Diagramme de déploiement UML simplifié de LogiTrack, architecture cible.}
+\label{fig:deploiement-uml}
+\end{figure}
+\clearpage
 
 \section{Diagrammes complémentaires à produire}
-Les diagrammes de cas d'utilisation, de classes et de séquence validés sont intégrés ci-dessus. Il reste à produire un diagramme de composants montrant explicitement Angular, Flutter, YARP, les quatre services, Keycloak, RabbitMQ et les bases utilisées, ainsi qu'un diagramme de déploiement correspondant à l'environnement effectivement démontré. Les fichiers image reçus ne contiennent pas encore leurs sources PlantUML éditables ; celles-ci seront utiles pour corriger les routes et événements qui ont évolué.
+Les diagrammes de cas d'utilisation, de classes, de séquence et de déploiement sont intégrés ci-dessus. Il reste à produire un diagramme de composants distinct et, si nécessaire, un diagramme de déploiement limité aux processus effectivement démarrés lors de la démonstration. Les fichiers image reçus ne contiennent pas encore leurs sources PlantUML éditables ; celles-ci seront utiles pour corriger les routes et événements qui ont évolué.
 
 \section{Conclusion du chapitre}
 La conception relie les composants par des contrats HTTP et sépare l'authentification de la vérification de l'affectation. Les décisions encore ouvertes concernent notamment la persistance GPS, la fin de mission et la preuve de livraison.

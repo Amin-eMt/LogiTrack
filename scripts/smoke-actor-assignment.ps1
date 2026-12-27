@@ -21,12 +21,17 @@ $passwordLine = Get-Content -LiteralPath $envFile | Where-Object { $_ -match '^K
 if (-not $passwordLine) { throw 'Local Keycloak admin password is missing.' }
 $adminPassword = $passwordLine.Substring('KEYCLOAK_ADMIN_PASSWORD='.Length)
 function Get-AdminHeaders {
-    $token = (Invoke-RestMethod -Method Post -Uri "$KeycloakUrl/realms/master/protocol/openid-connect/token" -Body @{
-        grant_type = 'password'; client_id = 'admin-cli'; username = 'admin'; password = $adminPassword
-    }).access_token
-    return @{ Authorization = "Bearer $token" }
+    if (-not $script:adminToken -or [DateTimeOffset]::UtcNow.AddSeconds(15) -ge $script:adminTokenExpiresAt) {
+        $response = Invoke-RestMethod -Method Post -Uri "$KeycloakUrl/realms/master/protocol/openid-connect/token" -Body @{
+            grant_type = 'password'; client_id = 'admin-cli'; username = 'admin'; password = $adminPassword
+        }
+        $script:adminToken = $response.access_token
+        $script:adminTokenExpiresAt = [DateTimeOffset]::UtcNow.AddSeconds([int]$response.expires_in)
+    }
+    return @{ Authorization = "Bearer $script:adminToken" }
 }
-$adminHeaders = Get-AdminHeaders
+$script:adminToken = $null
+$script:adminTokenExpiresAt = [DateTimeOffset]::MinValue
 $api = "$KeycloakUrl/admin/realms/logitrack"
 $tokenUrl = "$KeycloakUrl/realms/logitrack/protocol/openid-connect/token"
 $suffix = [guid]::NewGuid().ToString('N').Substring(0, 8)
@@ -113,7 +118,7 @@ function Open-TrackingSocket([string]$baseUrl, [string]$token) {
     return $socket
 }
 
-function New-Actor([string]$role) {
+function New-Actor([string]$role, [string[]]$additionalRoles = @()) {
     $username = "$role-$suffix-$([guid]::NewGuid().ToString('N').Substring(0, 6))"
     $password = [guid]::NewGuid().ToString('N')
     $body = @{
@@ -121,20 +126,25 @@ function New-Actor([string]$role) {
         email = "$username@example.invalid"; emailVerified = $true; enabled = $true
         requiredActions = @(); credentials = @(@{ type = 'password'; value = $password; temporary = $false })
     }
-    Post-Json "$api/users" $body $adminHeaders | Out-Null
-    $user = @(Invoke-RestMethod -Uri "$api/users?username=$username&exact=true" -Headers $adminHeaders) |
+    Post-Json "$api/users" $body (Get-AdminHeaders) | Out-Null
+    $user = @(Invoke-RestMethod -Uri "$api/users?username=$username&exact=true" -Headers (Get-AdminHeaders)) |
         Where-Object { $_.username -eq $username } | Select-Object -First 1
     if (-not $user) { throw "Keycloak actor $username was not created." }
     $script:users += $user.id
-    $realmRole = Invoke-RestMethod -Uri "$api/roles/$role" -Headers $adminHeaders
-    $roleBody = ConvertTo-Json -InputObject @(@{ id = $realmRole.id; name = $realmRole.name }) -Depth 4
-    Invoke-RestMethod -Method Post -Uri "$api/users/$($user.id)/role-mappings/realm" -Headers $adminHeaders -ContentType 'application/json' -Body $roleBody | Out-Null
+    $roleBodyItems = @($role) + $additionalRoles | Select-Object -Unique | ForEach-Object {
+        $realmRole = Invoke-RestMethod -Uri "$api/roles/$_" -Headers (Get-AdminHeaders)
+        @{ id = $realmRole.id; name = $realmRole.name }
+    }
+    $roleBody = ConvertTo-Json -InputObject @($roleBodyItems) -Depth 4
+    Invoke-RestMethod -Method Post -Uri "$api/users/$($user.id)/role-mappings/realm" -Headers (Get-AdminHeaders) -ContentType 'application/json' -Body $roleBody | Out-Null
     $token = (Invoke-RestMethod -Method Post -Uri $tokenUrl -Body @{
         grant_type = 'password'; client_id = $clientId; username = $username; password = $password
     }).access_token
     $claims = Get-TokenClaims $token
     if ($claims.sub -ne $user.id -or $role -notin @($claims.realm_access.roles) -or
-        'logitrack-shipment-api' -notin @($claims.aud) -or 'logitrack-dotnet-api' -notin @($claims.aud)) {
+        'logitrack-shipment-api' -notin @($claims.aud) -or
+        'logitrack-identity-fleet-api' -notin @($claims.aud) -or
+        'logitrack-dotnet-api' -notin @($claims.aud)) {
         throw "Actor $role has unexpected token claims."
     }
     return @{ Id = $user.id; Token = $token }
@@ -147,12 +157,12 @@ try {
         standardFlowEnabled = $false; directAccessGrantsEnabled = $true
         fullScopeAllowed = $true
     }
-    Post-Json "$api/clients" $clientBody $adminHeaders | Out-Null
-    $client = @(Invoke-RestMethod -Uri "$api/clients?clientId=$clientId" -Headers $adminHeaders) |
+    Post-Json "$api/clients" $clientBody (Get-AdminHeaders) | Out-Null
+    $client = @(Invoke-RestMethod -Uri "$api/clients?clientId=$clientId" -Headers (Get-AdminHeaders)) |
         Where-Object { $_.clientId -eq $clientId } | Select-Object -First 1
     if (-not $client) { throw 'Temporary Keycloak client was not created.' }
     $clientUuid = $client.id
-    foreach ($audience in @('logitrack-shipment-api', 'logitrack-dotnet-api')) {
+    foreach ($audience in @('logitrack-shipment-api', 'logitrack-identity-fleet-api', 'logitrack-dotnet-api')) {
         $mapper = @{
             name = "audience-$audience"; protocol = 'openid-connect'
             protocolMapper = 'oidc-audience-mapper'
@@ -161,31 +171,26 @@ try {
                 'access.token.claim' = 'true'; 'id.token.claim' = 'false'
             }
         }
-        Post-Json "$api/clients/$clientUuid/protocol-mappers/models" $mapper $adminHeaders | Out-Null
+        Post-Json "$api/clients/$clientUuid/protocol-mappers/models" $mapper (Get-AdminHeaders) | Out-Null
     }
 
+    $fleetAdmin = New-Actor 'admin'
     $client = New-Actor 'client'
     $otherClient = New-Actor 'client'
-    $carrier = New-Actor 'carrier'
-    $driver = New-Actor 'driver'
+    $carrier = New-Actor 'transporteur' @('driver')
+    $driver = $carrier
     if ($TestGps) { $otherDriver = New-Actor 'driver' }
     $fleetHeaders = @{ Authorization = "Bearer $(Get-ServiceToken)" }
+    $carrierHeaders = @{ Authorization = "Bearer $($carrier.Token)" }
     $plate = "ACTOR-$suffix"
-    $carrierProfile = Post-Json "$FleetUrl/api/utilisateurs" @{
-        keycloakSub = $carrier.Id; email = "carrier-$suffix@example.invalid"; role = 'TRANSPORTEUR'
-    } $fleetHeaders
-    $driverProfile = Post-Json "$FleetUrl/api/utilisateurs" @{
-        keycloakSub = $driver.Id; email = "driver-$suffix@example.invalid"; role = 'CHAUFFEUR'
-    } $fleetHeaders
-    $company = Post-Json "$FleetUrl/api/transporteurs" @{
-        utilisateurId = [string]$carrierProfile.id; nomEntreprise = 'Actor Smoke Carrier'
-    } $fleetHeaders
-    Post-Json "$FleetUrl/api/chauffeurs" @{
-        utilisateurId = [string]$driverProfile.id; transporteurId = [string]$company.id; permis = 'C'
-    } $fleetHeaders | Out-Null
-    Post-Json "$FleetUrl/api/vehicules" @{
-        transporteurId = [string]$company.id; immatriculation = $plate; capaciteKg = 1000
-    } $fleetHeaders | Out-Null
+    $registration = Post-Json "$FleetUrl/api/transporteurs/onboarding" @{
+        immatriculation = $plate; capaciteKg = 1000
+    } $carrierHeaders
+    if ($registration.subject -ne $carrier.Id -or -not $registration.vehicleId -or
+        $registration.immatriculation -ne $plate) {
+        throw 'Carrier onboarding did not register the vehicle for the authenticated subject.'
+    }
+    $driver = $carrier
 
     $requestBody = @{
         clientUserId = $client.Id; origin = 'Rabat'; destination = 'Casablanca'
@@ -207,10 +212,13 @@ try {
     $offer = Post-Json $offerUrl $offerBody @{ Authorization = "Bearer $($carrier.Token)" }
 
     $acceptUrl = "$ShipmentUrl/api/shipments/offers/$($offer.id)/accept"
-    $acceptBody = @{ driverUserId = $driver.Id; vehiclePlate = $plate }
+    $acceptBody = @{}
     Assert-PostStatus 'Carrier cannot accept offer' $acceptUrl $acceptBody $carrier.Token 403
     Assert-PostStatus 'Other client cannot accept offer' $acceptUrl $acceptBody $otherClient.Token 403
     $shipment = Post-Json $acceptUrl $acceptBody @{ Authorization = "Bearer $($client.Token)" }
+    if ($shipment.driverUserId -ne $carrier.Id -or $shipment.vehiclePlate -ne $plate) {
+        throw 'Accepted offer did not assign the carrier account and its registered vehicle.'
+    }
     $reservation = Invoke-RestMethod -Uri "$FleetUrl/api/reservations/$($shipment.id)" -Headers $fleetHeaders
     if ($shipment.status -ne 'ASSIGNED' -or -not $reservation.id) { throw 'Shipment or Fleet reservation is missing.' }
     if ($TestNotification) {
@@ -319,11 +327,10 @@ try {
 } finally {
     if ($driverSocket -is [Net.WebSockets.ClientWebSocket]) { $driverSocket.Dispose() }
     if ($otherDriverSocket -is [Net.WebSockets.ClientWebSocket]) { $otherDriverSocket.Dispose() }
-    $adminHeaders = Get-AdminHeaders
     foreach ($userId in $users) {
-        Invoke-RestMethod -Method Delete -Uri "$api/users/$userId" -Headers $adminHeaders | Out-Null
+        Invoke-RestMethod -Method Delete -Uri "$api/users/$userId" -Headers (Get-AdminHeaders) | Out-Null
     }
     if ($clientUuid) {
-        Invoke-RestMethod -Method Delete -Uri "$api/clients/$clientUuid" -Headers $adminHeaders | Out-Null
+        Invoke-RestMethod -Method Delete -Uri "$api/clients/$clientUuid" -Headers (Get-AdminHeaders) | Out-Null
     }
 }

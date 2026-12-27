@@ -125,9 +125,9 @@ Les adresses locales sont `http://localhost:5000/health`, `http://localhost:5000
 
 Les routes et destinations sont définies dans `backend/dotnet/gateway/appsettings.json`. Shipment et Identity & Fleet utilisent les noms de services Docker dans cette configuration ; `appsettings.Development.json` les remplace par `localhost:8082` et `localhost:8081` pour le lancement local. Les routes API configurées exigent un jeton valide.
 
-Lorsque les services Java sont démarrés sur leurs ports locaux `8081` (Identity & Fleet) et `8082` (Shipment), la passerelle expose aussi `/health/identity-fleet`, `/health/shipment`, `/api/shipments/...` et `/api/reservations/...`. La route `/internal/shipments/...` demande un jeton Keycloak avec l'audience `logitrack-shipment-api` et le rôle de realm `tracking-service` ; la passerelle utilise pour elle une validation JWT séparée. Les services Java valident aussi le jeton reçu. Pour un appel authentifié à Shipment ou Fleet, le jeton doit avoir l'audience attendue par le service Java en plus de celle de la passerelle. Sans jeton, les trois nouvelles routes renvoient `401`.
+Lorsque les services Java sont démarrés sur leurs ports locaux `8081` (Identity & Fleet) et `8082` (Shipment), la passerelle expose aussi `/health/identity-fleet`, `/health/shipment`, `/api/shipments/...`, `/api/reservations/...`, `/api/utilisateurs/...`, `/api/transporteurs/...`, `/api/chauffeurs/...` et `/api/vehicules/...`. YARP valide l'audience `logitrack-shipment-api` sur les routes Shipment et `logitrack-identity-fleet-api` sur les routes Fleet ; les services Java valident aussi le jeton reçu et les droits métier. La route `/internal/shipments/...` exige en plus le rôle de realm `tracking-service`. Un jeton destiné uniquement à l'API .NET ou à l'autre service Java est refusé.
 
-En conteneur ou hors `Development`, fournir `Keycloak__Authority` (URL HTTPS du realm) et `Keycloak__Audience` à la passerelle. `Keycloak:InternalShipmentAudience` vaut `logitrack-shipment-api` dans la configuration commune ; remplacer cette valeur avec `Keycloak__InternalShipmentAudience` si le client Shipment utilise une autre audience. La passerelle refuse toujours de démarrer si une valeur requise est vide.
+En conteneur ou hors `Development`, fournir `Keycloak__Authority` (URL HTTPS du realm) et `Keycloak__Audience` à la passerelle. `Keycloak:InternalShipmentAudience` vaut `logitrack-shipment-api` et `Keycloak:FleetAudience` vaut `logitrack-identity-fleet-api` dans la configuration commune ; les variables `Keycloak__InternalShipmentAudience` et `Keycloak__FleetAudience` permettent de les adapter au realm validé ensemble. La passerelle refuse de démarrer si une audience requise est vide.
 
 Le transport SignalR de suivi est accessible via `/hubs/tracking` sur la passerelle. Il exige un jeton Keycloak, aussi validé par Tracking. Pour les WebSockets du navigateur, le jeton peut être fourni dans `access_token` uniquement sur cette route. Aucun message GPS ni groupe d'expédition n'est encore exposé ; leur contrat et leurs droits d'accès restent à valider.
 
@@ -138,6 +138,16 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/smoke-dotnet.ps1
 ```
 
 Le script attend `200` pour les trois routes de santé et `401` pour deux routes protégées sans jeton. Une erreur de connexion signifie qu'un des processus locaux n'est pas démarré.
+
+### Test backend complet en local
+
+Après avoir démarré Docker Desktop et le Keycloak local, et configuré les clients de démonstration comme indiqué ci-dessous, lancer depuis la racine du dépôt :
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/smoke-protected-notification.ps1 -Offline -FullGateway
+```
+
+Le script compile les deux services Java et les trois projets .NET, démarre un RabbitMQ temporaire, vérifie les routes de santé YARP et teste avec de vrais jetons le parcours demande → offre → réservation Fleet → mission → GPS → SignalR → notification. Il vérifie également plusieurs refus `401`, `403`, `400` et `409`. Les services lancés et le RabbitMQ temporaire sont arrêtés à la fin ; Keycloak reste démarré. Retirer `-Offline` si les dépendances Maven ne sont pas déjà disponibles sur ce PC. Ce test utilise les profils locaux et ne démontre pas encore la persistance de Tracking et Notification après redémarrage ni la livraison QR.
 
 ## Vérifications GitHub
 

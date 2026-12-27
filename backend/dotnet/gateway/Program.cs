@@ -8,7 +8,10 @@ var authority = builder.Configuration["Keycloak:Authority"]!;
 var internalAudience = builder.Configuration["Keycloak:InternalShipmentAudience"];
 if (string.IsNullOrWhiteSpace(internalAudience))
     throw new InvalidOperationException("Keycloak:InternalShipmentAudience must be configured.");
-builder.Services.AddAuthentication().AddJwtBearer("shipment-internal", options =>
+var fleetAudience = builder.Configuration["Keycloak:FleetAudience"];
+if (string.IsNullOrWhiteSpace(fleetAudience))
+    throw new InvalidOperationException("Keycloak:FleetAudience must be configured.");
+builder.Services.AddAuthentication().AddJwtBearer("shipment-audience", options =>
 {
     options.Authority = authority;
     options.Audience = internalAudience;
@@ -16,10 +19,29 @@ builder.Services.AddAuthentication().AddJwtBearer("shipment-internal", options =
     options.MapInboundClaims = false;
     options.IncludeErrorDetails = false;
 });
+builder.Services.AddAuthentication().AddJwtBearer("fleet-audience", options =>
+{
+    options.Authority = authority;
+    options.Audience = fleetAudience;
+    options.RequireHttpsMetadata = new Uri(authority).Scheme == Uri.UriSchemeHttps;
+    options.MapInboundClaims = false;
+    options.IncludeErrorDetails = false;
+});
 builder.Services.AddAuthorization(options =>
+{
+    options.AddPolicy("shipment-audience", policy =>
+    {
+        policy.AuthenticationSchemes.Add("shipment-audience");
+        policy.RequireAuthenticatedUser();
+    });
+    options.AddPolicy("fleet-audience", policy =>
+    {
+        policy.AuthenticationSchemes.Add("fleet-audience");
+        policy.RequireAuthenticatedUser();
+    });
     options.AddPolicy("tracking-service", policy =>
     {
-        policy.AuthenticationSchemes.Add("shipment-internal");
+        policy.AuthenticationSchemes.Add("shipment-audience");
         policy.RequireAuthenticatedUser();
         policy.RequireAssertion(context =>
         {
@@ -35,7 +57,8 @@ builder.Services.AddAuthorization(options =>
             }
             catch (JsonException) { return false; }
         });
-    }));
+    });
+});
 if (builder.Environment.IsDevelopment())
 {
     builder.Services.AddCors(options => options.AddPolicy("local-web", policy =>
