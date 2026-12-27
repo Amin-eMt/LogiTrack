@@ -19,13 +19,13 @@ class SessionClaims {
       }
       final access = payload['realm_access'];
       final roles = access is Map<String, dynamic> ? access['roles'] : null;
-      final carrier =
-          roles is List &&
-          roles.whereType<String>().any(
-            (role) =>
-                role.toLowerCase() == 'carrier' ||
-                role.toLowerCase() == 'transporteur',
-          );
+      final carrier = roles is List &&
+          roles.whereType<String>().any((role) => const {
+            'carrier',
+            'transporteur',
+            'driver',
+            'chauffeur',
+          }.contains(role.toLowerCase()));
       return SessionClaims(
         subject: payload['sub'] as String,
         isCarrier: carrier,
