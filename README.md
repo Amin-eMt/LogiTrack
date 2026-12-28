@@ -64,9 +64,11 @@ Projet académique PFA réalisé en binôme par Mohamed Amine et Marouane autour
 
 ## État du dépôt
 
-Cette structure prépare le travail partagé. Aucune fonctionnalité métier n'est encore implémentée. Les deux services .NET 10 et la passerelle disposent de routes de santé et de contrôle de l’authentification. L'architecture ci-dessous reprend les propositions de `AGENTS.md`.
+La PR #24 a été fusionnée dans `develop` au commit `4d9b666`. Le dépôt contient les services Java Identity & Fleet et Shipment, les services .NET Tracking & Delivery et Notification, la passerelle YARP, les interfaces Angular/Flutter et l'infrastructure locale de démonstration. Amine a confirmé la validation du parcours de démonstration avec les vrais services.
 
-## Structure proposée
+Les deux checks CI actuels compilent .NET et Angular. Les états Tracking/Delivery et les notifications sont encore en mémoire; ils sont perdus au redémarrage. La preuve de livraison QR ne contient pas encore de preuve distincte du destinataire. Voir [la passation à jour](docs/architecture/demo-handoff-amine-marouane.md) pour les limites et les suites.
+
+## Structure du dépôt
 
 ```text
 backend/
@@ -92,7 +94,7 @@ docs/
   architecture/
 ```
 
-Les dossiers sont des emplacements de départ, pas une décision définitive sur les services ou leur périmètre. Les applications seront initialisées progressivement après validation de l'équipe.
+Cette structure est celle du dépôt d'intégration actuel. Les limites de chaque service et les contrats partagés sont documentés dans `AGENTS.md`, `contracts/` et `docs/architecture/`.
 
 ## Environnement de départ
 
@@ -168,7 +170,7 @@ Lorsque les services Java sont démarrés sur leurs ports locaux `8081` (Identit
 
 En conteneur ou hors `Development`, fournir `Keycloak__Authority` (URL HTTPS du realm) et `Keycloak__Audience` à la passerelle. `Keycloak:InternalShipmentAudience` vaut `logitrack-shipment-api` et `Keycloak:FleetAudience` vaut `logitrack-identity-fleet-api` dans la configuration commune ; les variables `Keycloak__InternalShipmentAudience` et `Keycloak__FleetAudience` permettent de les adapter au realm validé ensemble. La passerelle refuse de démarrer si une audience requise est vide.
 
-Le transport SignalR de suivi est accessible via `/hubs/tracking` sur la passerelle. Il exige un jeton Keycloak, aussi validé par Tracking. Pour les WebSockets du navigateur, le jeton peut être fourni dans `access_token` uniquement sur cette route. Aucun message GPS ni groupe d'expédition n'est encore exposé ; leur contrat et leurs droits d'accès restent à valider.
+Le transport SignalR de suivi est accessible via `/hubs/tracking` sur la passerelle. Il exige un jeton Keycloak, aussi validé par Tracking. Pour les WebSockets du navigateur, le jeton peut être fourni dans `access_token` uniquement sur cette route. Après acceptation d'une position GPS, Tracking diffuse `PositionUpdated` aux comptes Keycloak du chauffeur affecté et du client propriétaire. La dernière position et l'état de mission restent en mémoire.
 
 Une fois les deux services et la passerelle démarrés, vérifier le routage et le refus des requêtes sans jeton avec :
 

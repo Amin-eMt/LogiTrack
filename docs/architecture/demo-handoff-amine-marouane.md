@@ -1,45 +1,62 @@
-# Passation démo LogiTrack — Amine et Marouane
+# Passation LogiTrack — Amine et Marouane
 
-Ce fichier permet à Marouane de reprendre le travail sur **son propre PC**. Il décrit l'état vérifié, les décisions et les étapes restantes. Aucun secret n'est stocké ici.
+État mis à jour le 27 décembre 2026. Ce document décrit le dépôt après la fusion de la PR #24 dans `develop` et les validations locales rejouées sur le poste d'Amine.
 
-## État des branches et revues (vérifié le 23 décembre 2026)
+## État GitHub et local
 
-| Élément | État | Action attendue |
-|---|---|---|
-| PR #5 Java → `develop` | Fusionnée | Mettre `develop` à jour localement. |
-| [PR #7 routes YARP](https://github.com/Amin-eMt/LogiTrack/pull/7) | Ouverte, revue de Marouane demandée | Relire les destinations Java et la protection `/internal/shipments/**`. |
-| [PR #14 clients Keycloak](https://github.com/Amin-eMt/LogiTrack/pull/14) | Ouverte | Relire rôles, audiences et comptes de service. |
-| [PR #15 corrections Java](https://github.com/Amin-eMt/LogiTrack/pull/15) | Ouverte, revue de Marouane demandée | Relire le jeton Shipment → Fleet, le DTO d'offre et les migrations Flyway. |
-| [PR #17 Supabase et RabbitMQ](https://github.com/Amin-eMt/LogiTrack/pull/17) | Brouillon | Relire les comptes de base, la topologie RabbitMQ et les commandes de démarrage. |
-| [PR #18 événements Tracking](https://github.com/Amin-eMt/LogiTrack/pull/18) | Brouillon | Décider ensemble du format d'enveloppe et des clés de routage. |
-| [PR #19 ProblemDetails](https://github.com/Amin-eMt/LogiTrack/pull/19) | Brouillon | Relire le format d'erreur commun ; pagination encore à implémenter. |
-| [PR #20 smoke YARP](https://github.com/Amin-eMt/LogiTrack/pull/20) | Ouverte | Relire le test de la passerelle après #7 et #15. |
-| [PR #21 Notifications .NET](https://github.com/Amin-eMt/LogiTrack/pull/21) | Brouillon, revue de Marouane demandée | Relire l'API privée, le consommateur `ShipmentAssigned` et la déduplication temporaire en mémoire. |
+- La [PR #24](https://github.com/Amin-eMt/LogiTrack/pull/24) a été fusionnée dans `develop` au commit `4d9b666`.
+- GitHub a validé les deux contrôles présents sur cette PR : build .NET et build Angular.
+- Le smoke complet via Keycloak, les services Java, YARP, Tracking, RabbitMQ et Notifications a été rejoué et réussi (détails ci-dessous).
+- Le dossier local d'Amine est synchronisé sur `develop` et `origin/develop` au commit `4d9b666`.
+- La PR #22 de Marouane est ouverte; son workflow .NET et Angular est réussi. Elle contient les dernières corrections Java et doit être relue avant fusion.
+- La PR #25 de documentation est ouverte et son workflow .NET/Angular est réussi. La PR #26 corrige un test Java dupliqué; ses deux contrôles CI sont réussis, mais elle n'est pas fusionnée.
+- La PR #23 est un brouillon distinct vers `main`. Ne pas la fusionner comme doublon de la PR #24; décider ensemble de la fermer ou de la remplacer.
+- Les anciennes PR peuvent contenir des commits déjà intégrés par #24. Vérifier leur état sur GitHub avant toute fusion ou fermeture.
 
-La PR #2 reste inchangée : son sens de fusion était incorrect et doit être examiné ensemble avant toute fermeture. Les nouvelles branches de travail utilisent `feature/*`. La PR #21 a deux contrôles CI réussis (.NET et Angular) ; le workflow actuel ne lance pas les tests Java, qui ont été exécutés localement. Aucune de ces PR ouvertes n'est fusionnée dans `develop`.
+## Périmètre présent dans `develop`
 
-## Ce qui a été vérifié sur le PC d'Amine
+- Java Identity & Fleet et Shipment : profils transporteur, ressources, demandes, offres, affectation et réservation Fleet avec contrôle d'accès.
+- YARP : routes vers Java et .NET protégées par Keycloak et audiences dédiées.
+- Tracking & Delivery .NET : démarrage de mission après vérification de l'affectation, dernière position GPS, diffusion SignalR autorisée, incidents et QR à durée limitée et à usage unique.
+- Notifications .NET : API privée et consommation de `ShipmentAssigned` depuis RabbitMQ avec déduplication par `eventId`.
+- Interfaces Angular et Flutter, scripts locaux et rapport PFA : présents dans le dépôt. Les parcours ne sont pas tous couverts par la CI.
 
-- Keycloak local : realm `logitrack`, clients Java et Tracking, audiences API, rôles realm. Le rôle `tracking-service` a été attribué aux **deux** comptes de service Tracking et Shipment, conformément à la décision d'Amine.
-- Supabase PostgreSQL : schémas `identity_fleet` et `shipment` isolés ; comptes de connexion dédiés ; PostGIS et `uuid-ossp` déjà installés. Connexion JDBC avec validation TLS complète réussie. Flyway : V1–V2 Identity & Fleet et V1–V3 Shipment, toutes réussies.
-- RabbitMQ local : exchange durable `logitrack.events` de type `topic`, files durables `notification.events` et `tracking.events`, liaisons `shipment.*`. Un événement créé par Shipment en H2 est arrivé dans les deux files ; les messages de test ont été retirés.
-- L'appel Java demande → offre → acceptation → réservation Fleet → affectation Shipment a réussi en local H2 + Keycloak avec les corrections de la PR #15.
-- Les routes YARP de la PR #7 renvoient `401` sans jeton. Les API Java et .NET ont été compilées ; la PR #19 a été vérifiée avec des réponses HTTP 404 `application/problem+json` sur chaque plateforme.
-- Le smoke `scripts/smoke-protected-notification.ps1 -Offline` a vérifié Keycloak → Fleet/Shipment Java → RabbitMQ → Notifications .NET : six refus Java `403`, Notifications `401` sans jeton, notification reçue uniquement par le chauffeur affecté et lecture interdite à un autre compte (`404`). Il utilise H2 et un broker temporaire ; les files locales habituelles sont restées vides.
+## Validations rejouées le 27 décembre 2026
 
-La démo complète via Angular/Flutter, passerelle, événements Tracking consommés et livraison **n'est pas encore validée**.
+- Java Identity & Fleet : `mvnw -o -DforkCount=0 verify`, 21 tests réussis.
+- Java Shipment : `mvnw -o -DforkCount=0 verify`, 26 tests réussis après retrait d'un test dupliqué dans la PR #26.
+- .NET : build de `LogiTrack.DotNet.slnx` réussi. Les smoke tests GPS/autorisation, QR à usage unique, magasin Notifications et consommateur RabbitMQ sont réussis.
+- Angular : build réussi et tests des positions réussis (3/3).
+- Flutter : tests réussis (6/6), `flutter analyze` sans problème et APK Android debug compilé.
+- Smoke HTTP complet `scripts/smoke-actor-assignment.ps1` : refus métier `403`, Notifications `401` sans jeton, création/acceptation/réservation, démarrage `204`, vérifications GPS `400/403/404/409`, position valide `204`, SignalR reçu par le chauffeur affecté uniquement et notification du chauffeur isolée du compte client. Code de sortie 0.
+- Les comptes Keycloak temporaires ont été supprimés par le smoke test et les API lancées pour ce test ont été arrêtées. Keycloak et RabbitMQ Docker restent démarrés. Aucun test n'a utilisé Supabase.
 
-## Reproduire sur le PC de Marouane
+## Limites connues à ne pas présenter comme terminées
 
-1. Cloner le dépôt, puis récupérer `develop` et les PR à relire. Ne pas travailler à deux dans le même dossier local ; chacun pousse sa branche et ouvre une PR vers `develop`.
-2. Vérifier Java 21, Maven, Docker Desktop et Compose. Pour les tests Java hors ligne, les dépendances Maven doivent déjà être présentes dans le cache ; sinon, lancer d'abord Maven normalement.
-3. Suivre [la procédure Supabase](../../infrastructure/database/README.md) et [la procédure RabbitMQ](../../infrastructure/rabbitmq/README.md). La base est partagée, le broker et Keycloak tournent localement sur chaque PC.
-4. Demander les identifiants de base et de service par un **canal privé** ou définir ensemble des comptes distincts. Ne jamais publier `.env`, les fichiers `*.local.json`, les certificats ni les mots de passe dans Git ou une PR.
-5. Relire d'abord les PR #7, #14 et #15, nécessaires au parcours protégé ; puis #17 et #21 pour les événements Notifications. Décider du format d'événement dans #18 avant de figer le consommateur. Vérifier les CI et refaire `scripts/smoke-protected-notification.ps1` sur chaque PC après intégration. La branche `feature/demo-integration-check` sert aux tests d'assemblage et ne remplace pas la revue des PR ciblées.
+- Sessions Tracking, positions GPS, incidents, QR/proofs et notifications sont actuellement stockés en mémoire; un redémarrage les efface.
+- La preuve QR enregistre l'expédition, le chauffeur et l'heure, mais pas encore une preuve distincte recueillie auprès du destinataire.
+- Les API Incident et Delivery existent, mais les parcours QR/livraison et incident ne sont pas exposés comme écrans complets dans les applications. Réclamations et évaluations des diagrammes validés ne sont pas implémentées.
+- Le smoke valide le parcours de démonstration local avec Keycloak, RabbitMQ, Java/H2 et les API .NET; il ne valide pas une configuration intégrée à Supabase ni un suivi GPS continu sur appareil réel.
+- La CI de la PR #24 ne lance que les builds .NET et Angular. Les tests Maven et Flutter doivent rester vérifiables dans leurs environnements respectifs.
+- Les contrats d'événements Tracking et leur retour vers Shipment restent à harmoniser avant de figer le cycle de vie complet.
 
-## Décisions et points encore ouverts
+## Reprise sur le PC de Marouane
 
-- Livraison : le chauffeur authentifié scanne le QR et recueille une preuve du destinataire. Le type de preuve et la vérification du destinataire restent à définir ensemble. L'événement `DeliveryConfirmed` ne doit transporter que l'identifiant de la preuve, pas le QR ni la preuve brute.
-- Pagination cible validée par Amine : requête `page=0`, `size=20` ; réponse `{items, page, size, totalItems}`. Les contrôleurs Java renvoient encore des tableaux : adapter le code et OpenAPI avant de figer la spécification.
-- Le poller Java publie actuellement un corps contenant seulement le payload et une clé `shipment.<eventType en minuscules>`. Le document d'événements propose une enveloppe versionnée et d'autres clés. Notifications accepte temporairement le format Java actuel, avec `eventId` dans l'en-tête ; la PR #18 expose cet écart pour décision commune avant de figer les contrats.
-- Un test E2E complet reste à exécuter après intégration des PR et du consommateur Tracking : demande → offre → acceptation → affectation → événement → suivi → livraison. Le trajet jusqu'à Notifications a déjà été vérifié séparément.
+```powershell
+git fetch origin
+git switch develop
+git pull --ff-only origin develop
+```
+
+Les deux développeurs gardent chacun leur propre copie locale. Pour un nouveau changement, créer une branche `feature/...` ou `fix/...` depuis `develop`, puis ouvrir une PR vers `develop` et demander une revue à l'autre développeur. Ne pas utiliser `main` comme branche d'intégration.
+
+Les secrets restent locaux et ignorés par Git. Ne pas partager `.env`, mots de passe, jetons ou certificats dans une PR.
+
+## Suite conseillée
+
+1. Revoir et fusionner les PR #22, #25 et #26 selon les règles de l'équipe; aucune n'est fusionnée par cette passation.
+2. Décider ensemble de la forme de la preuve du destinataire avant de modifier le contrat Delivery.
+3. Planifier la persistance des données .NET dans les schémas isolés, sans accès direct aux tables des services Java.
+4. Ajouter les builds/tests Java et Flutter au workflow CI si les versions et dépendances sont disponibles pour GitHub Actions.
+5. Implémenter les écrans Delivery/Incident et les cas Réclamation/Évaluation si le périmètre de soutenance les conserve.
+6. Actualiser le rapport de soutenance avec les fonctionnalités réellement vérifiées et leurs limites.

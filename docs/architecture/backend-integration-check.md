@@ -1,5 +1,7 @@
 # Vérification d'intégration backend
 
+> **Note d'historique :** les résultats ci-dessous précèdent l'intégration de la PR #24. Pour l'état courant, consulter [la passation mise à jour](demo-handoff-amine-marouane.md). La PR #24 a été fusionnée dans `develop` au commit `4d9b666`; ses builds .NET et Angular ont réussi, et Amine a confirmé le parcours de démonstration avec les vrais services.
+
 ## Résultats
 
 - Java Fleet et Shipment ont passé 14 et 21 tests Maven.
