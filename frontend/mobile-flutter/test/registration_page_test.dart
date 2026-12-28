@@ -46,7 +46,14 @@ void main() {
       if (actor == RegistrationActor.carrier) {
         expect(submitted?['capaciteKg'], 1200);
       }
-      expect(find.text('Votre compte est créé.'), findsOneWidget);
+      expect(
+        find.text(
+          actor == RegistrationActor.carrier
+              ? 'Demande envoyée à l’administrateur'
+              : 'Votre compte est créé.',
+        ),
+        findsOneWidget,
+      );
     });
   }
 

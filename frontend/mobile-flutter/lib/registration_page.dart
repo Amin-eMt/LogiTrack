@@ -77,8 +77,19 @@ class _RegistrationPageState extends State<RegistrationPage> {
   bool _complete = false;
   bool _hidePassword = true;
   String? _error;
+  late RegistrationActor _actor = widget.actor;
 
-  bool get _carrier => widget.actor == RegistrationActor.carrier;
+  bool get _carrier => _actor == RegistrationActor.carrier;
+
+  void _selectActor(RegistrationActor actor) {
+    if (_busy || _actor == actor) return;
+    setState(() {
+      _actor = actor;
+      _error = null;
+      _complete = false;
+    });
+    _form.currentState?.reset();
+  }
 
   @override
   void dispose() {
@@ -108,7 +119,7 @@ class _RegistrationPageState extends State<RegistrationPage> {
       'nom': _lastName.text.trim(),
       'email': _email.text.trim(),
       'password': _password.text,
-      'type': widget.actor.apiValue,
+      'type': _actor.apiValue,
       if (_carrier) 'immatriculation': _plate.text.trim(),
       if (_carrier) 'capaciteKg': int.parse(_capacity.text.trim()),
     };
@@ -187,12 +198,45 @@ class _RegistrationPageState extends State<RegistrationPage> {
               ),
               const SizedBox(height: 6),
               Text(
-                'Inscription ${widget.actor.label}',
+                'Créer votre compte',
                 style: const TextStyle(
                   color: ink,
                   fontSize: 27,
                   fontWeight: FontWeight.w800,
                 ),
+              ),
+              const SizedBox(height: 16),
+              SegmentedButton<RegistrationActor>(
+                segments: const [
+                  ButtonSegment(
+                    value: RegistrationActor.client,
+                    icon: Icon(Icons.inventory_2_outlined),
+                    label: Text('Expéditeur (client)'),
+                  ),
+                  ButtonSegment(
+                    value: RegistrationActor.carrier,
+                    icon: Icon(Icons.local_shipping_outlined),
+                    label: Text('Transporteur'),
+                  ),
+                ],
+                selected: {_actor},
+                onSelectionChanged: _complete
+                    ? null
+                    : (selection) => _selectActor(selection.first),
+                style: ButtonStyle(
+                  foregroundColor: WidgetStateProperty.resolveWith((states) =>
+                      states.contains(WidgetState.selected) ? Colors.white : ink),
+                  backgroundColor: WidgetStateProperty.resolveWith((states) =>
+                      states.contains(WidgetState.selected) ? teal : Colors.white),
+                  side: WidgetStateProperty.all(const BorderSide(color: border)),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                _carrier
+                    ? 'Le transporteur doit compléter ses informations de véhicule. Son accès sera activé après validation par l’administrateur.'
+                    : 'Créez votre compte expéditeur pour publier et suivre vos demandes de transport.',
+                style: const TextStyle(color: muted, height: 1.4),
               ),
               const SizedBox(height: 18),
               PortalCard(
@@ -200,24 +244,37 @@ class _RegistrationPageState extends State<RegistrationPage> {
                     ? Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          const Icon(
-                            Icons.check_circle_outline,
+                          Icon(
+                            _carrier
+                                ? Icons.hourglass_top_rounded
+                                : Icons.check_circle_outline,
                             color: teal,
                             size: 42,
                           ),
                           const SizedBox(height: 10),
-                          const Text(
-                            'Votre compte est créé.',
+                          Text(
+                            _carrier
+                                ? 'Demande envoyée à l’administrateur'
+                                : 'Votre compte est créé.',
                             style: TextStyle(
                               color: ink,
                               fontSize: 20,
                               fontWeight: FontWeight.w700,
                             ),
                           ),
+                          if (_carrier) ...[
+                            const SizedBox(height: 8),
+                            const Text(
+                              'Votre accès transporteur reste en attente. Vous pourrez utiliser les fonctionnalités transporteur après validation de votre dossier par l’administrateur.',
+                              style: TextStyle(color: muted, height: 1.45),
+                            ),
+                          ],
                           const SizedBox(height: 14),
                           FilledButton(
-                            onPressed: () => Navigator.of(context).pop(true),
-                            child: const Text('Se connecter'),
+                            onPressed: () => Navigator.of(context).pop(!_carrier),
+                            child: Text(
+                              _carrier ? 'Retour à l’accueil' : 'Se connecter',
+                            ),
                           ),
                         ],
                       )
