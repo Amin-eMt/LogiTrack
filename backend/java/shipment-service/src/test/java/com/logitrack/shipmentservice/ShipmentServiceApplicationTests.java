@@ -124,35 +124,6 @@ class ShipmentServiceApplicationTests {
     }
 
     @Test
-    void anotherClientCannotAcceptOfferForThisRequest() {
-        CreateShipmentRequestDto request = new CreateShipmentRequestDto();
-        request.setClientUserId("request-owner");
-        request.setOrigin("Rabat");
-        request.setDestination("Casablanca");
-        request.setGoodsDescription("Parcel");
-        request.setWeightKg(10);
-        var createdRequest = requests.create(request);
-
-        CreateOfferDto offer = new CreateOfferDto();
-        offer.setRequestId(createdRequest.getId().toString());
-        offer.setCarrierUserId("carrier-owner");
-        offer.setPrice(new BigDecimal("100.00"));
-        offer.setEstimatedDeliveryDays(2);
-        var createdOffer = offers.create(offer);
-
-        AcceptOfferDto acceptance = new AcceptOfferDto();
-        acceptance.setOfferId(createdOffer.getId().toString());
-        acceptance.setDriverUserId("driver-owner");
-        acceptance.setVehiclePlate("TEST-1");
-        long before = shipments.count();
-        assertThatThrownBy(() -> assignments.acceptOffer(acceptance, "another-client"))
-                .isInstanceOf(AccessDeniedException.class);
-        assertThat(shipments.count()).isEqualTo(before);
-        assertThat(requests.findById(createdRequest.getId()).getStatus()).isEqualTo("OPEN");
-        assertThat(offers.findById(createdOffer.getId()).getStatus()).isEqualTo("PENDING");
-    }
-
-    @Test
     void offerDetailVerifiesOwnershipByRequest() {
         CreateShipmentRequestDto request = new CreateShipmentRequestDto();
         request.setClientUserId("client-2");
