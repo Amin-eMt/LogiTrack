@@ -57,6 +57,8 @@ public class SecurityConfig {
                 // Health and OpenAPI accessible without authentication (dev)
                 .requestMatchers("/actuator/health", "/actuator/info", "/v3/api-docs/**", "/swagger-ui/**").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/registrations").permitAll()
+                .requestMatchers("/api/admin/carrier-registrations", "/api/admin/carrier-registrations/**")
+                    .hasAnyRole("ADMIN", "ADMINISTRATEUR")
                 .requestMatchers("/api/reservations", "/api/reservations/**").access((authentication, context) -> {
                     var principal = authentication.get();
                     boolean allowed = principal instanceof JwtAuthenticationToken jwt
@@ -104,7 +106,9 @@ public class SecurityConfig {
         http
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .csrf(csrf -> csrf.disable())
-            .authorizeHttpRequests(auth -> auth.anyRequest().permitAll());
+            .authorizeHttpRequests(auth -> auth
+                .requestMatchers("/api/admin/carrier-registrations", "/api/admin/carrier-registrations/**").denyAll()
+                .anyRequest().permitAll());
 
         return http.build();
     }

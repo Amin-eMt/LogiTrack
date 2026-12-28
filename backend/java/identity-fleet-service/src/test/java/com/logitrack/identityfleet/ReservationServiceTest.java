@@ -74,12 +74,13 @@ class ReservationServiceTest {
     void registrationPersistsClientAndCarrierProfiles() {
         var client = new RegistrationRequest("Client", "Test", "client-reg@test.invalid", "test-password-only",
                 RegistrationRequest.AccountType.CLIENT, null, null);
-        registrationProfiles.create("sub-client-reg", client.email(), client);
+        registrationProfiles.create("sub-client-reg", client.email(), client, null);
         assertThat(utilisateurRepository.findByKeycloakSub("sub-client-reg").orElseThrow().getRole())
                 .isEqualTo(Utilisateur.Role.CLIENT);
         var carrier = new RegistrationRequest("Carrier", "Test", "carrier-reg@test.invalid", "test-password-only",
                 RegistrationRequest.AccountType.TRANSPORTEUR, "REG-123", 2000);
-        registrationProfiles.create("sub-carrier-reg", carrier.email(), carrier);
+        registrationProfiles.create("sub-carrier-reg", carrier.email(), carrier,
+                new com.logitrack.identityfleet.service.RegistrationDocumentCipher.Encrypted("application/pdf", new byte[]{1}, new byte[12]));
         var registered = onboarding.current("sub-carrier-reg");
         assertThat(registered.immatriculation()).isEqualTo("REG-123");
         assertThat(vehiculeRepository.findById(UUID.fromString(registered.vehicleId())).orElseThrow().getCapaciteKg())

@@ -36,6 +36,7 @@ class KeycloakRegistrationClientTest {
         server.expect(requestTo("http://keycloak/admin/realms/logitrack/users"))
                 .andExpect(jsonPath("$.username").value("user@example.invalid"))
                 .andExpect(jsonPath("$.credentials[0].temporary").value(false))
+                .andExpect(jsonPath("$.enabled").value(false))
                 .andRespond(withCreatedEntity(URI.create("http://keycloak/admin/realms/logitrack/users/" + ID)));
         server.expect(requestTo("http://keycloak/admin/realms/logitrack/users/" + ID + "/role-mappings/realm"))
                 .andExpect(jsonPath("$[0].name").value("carrier")).andRespond(withNoContent());

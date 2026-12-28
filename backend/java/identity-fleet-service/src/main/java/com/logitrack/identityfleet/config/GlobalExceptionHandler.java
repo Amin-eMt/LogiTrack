@@ -26,6 +26,11 @@ import java.util.Map;
 public class GlobalExceptionHandler {
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
+    @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
+    public ResponseEntity<Map<String, Object>> tooLarge(Exception ex) {
+        return build(HttpStatus.PAYLOAD_TOO_LARGE, "Justificatif trop volumineux");
+    }
+
     @ExceptionHandler(RegistrationUnavailableException.class)
     public ResponseEntity<Map<String, Object>> registrationUnavailable(RegistrationUnavailableException ex) {
         return build(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage());

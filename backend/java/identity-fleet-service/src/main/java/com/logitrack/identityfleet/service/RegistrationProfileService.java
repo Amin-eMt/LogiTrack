@@ -12,19 +12,26 @@ public class RegistrationProfileService {
     private final UtilisateurRepository users;
     private final CarrierOnboardingService carriers;
 
-    public RegistrationProfileService(UtilisateurRepository users, CarrierOnboardingService carriers) {
+    private final com.logitrack.identityfleet.repository.CarrierRegistrationReviewRepository reviews;
+    public RegistrationProfileService(UtilisateurRepository users, CarrierOnboardingService carriers,
+            com.logitrack.identityfleet.repository.CarrierRegistrationReviewRepository reviews) {
+        this.reviews = reviews;
         this.users = users;
         this.carriers = carriers;
     }
 
     @Transactional
-    public void create(String subject, String email, RegistrationRequest request) {
+    public java.util.UUID create(String subject, String email, RegistrationRequest request,
+            RegistrationDocumentCipher.Encrypted document) {
         boolean carrier = request.type() == RegistrationRequest.AccountType.TRANSPORTEUR;
         users.saveAndFlush(new Utilisateur(subject, email, request.nom().trim(), request.prenom().trim(),
                 carrier ? Utilisateur.Role.TRANSPORTEUR : Utilisateur.Role.CLIENT));
         if (carrier) {
             carriers.onboard(subject, email, request.prenom().trim() + " " + request.nom().trim(),
                     new CarrierOnboardingRequest(request.immatriculation(), request.capaciteKg()));
+            return reviews.saveAndFlush(new com.logitrack.identityfleet.domain.CarrierRegistrationReview(
+                subject, email, document.type(), document.ciphertext(), document.nonce())).getId();
         }
+        return null;
     }
 }

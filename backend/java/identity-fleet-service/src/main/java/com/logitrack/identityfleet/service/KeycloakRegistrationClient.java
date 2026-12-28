@@ -84,7 +84,7 @@ public class KeycloakRegistrationClient {
                 throw new RegistrationUnavailableException();
             }
             var user = Map.of("username", email, "email", email, "firstName", request.prenom().trim(),
-                    "lastName", request.nom().trim(), "enabled", true, "emailVerified", false,
+                    "lastName", request.nom().trim(), "enabled", request.type() == RegistrationRequest.AccountType.CLIENT, "emailVerified", false,
                     "credentials", List.of(Map.of("type", "password", "value", request.password(), "temporary", false)));
             creatingUser = true;
             stage = "user creation";
@@ -115,6 +115,24 @@ public class KeycloakRegistrationClient {
         } catch (RestClientException | IllegalArgumentException ex) {
             log.warn("Keycloak registration failed at {} ({})", stage, ex.getClass().getSimpleName());
             if (id != null) remove(new Created(id, token));
+            throw new RegistrationUnavailableException();
+        }
+    }
+
+    /** Enable only an account whose subject was read from a locked review. */
+    public void enable(String subject) {
+        if (!enabled || base.isBlank() || clientId.isBlank() || clientSecret.isBlank())
+            throw new RegistrationUnavailableException();
+        String id;
+        try { id = UUID.fromString(subject).toString(); }
+        catch (IllegalArgumentException ex) { throw new RegistrationUnavailableException(); }
+        String access = token();
+        try {
+            http.put().uri(base + "/admin/realms/{realm}/users/{id}", realm, id)
+                .headers(h -> h.setBearerAuth(access)).contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("enabled", true)).retrieve().toBodilessEntity();
+        } catch (RestClientException ex) {
+            log.warn("Keycloak activation failed ({})", ex.getClass().getSimpleName());
             throw new RegistrationUnavailableException();
         }
     }
