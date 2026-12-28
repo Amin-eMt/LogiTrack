@@ -42,6 +42,10 @@ export class App {
     void this.auth.login();
   }
 
+  protected register(): void {
+    void this.auth.register();
+  }
+
   protected trackShipment(id: string): void {
     this.trackingId.set(id);
     this.navigate('tracking');

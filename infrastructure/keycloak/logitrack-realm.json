@@ -1,6 +1,11 @@
 {
   "realm": "logitrack",
   "enabled": true,
+  "registrationAllowed": true,
+  "loginTheme": "logitrack",
+  "internationalizationEnabled": true,
+  "defaultLocale": "fr",
+  "supportedLocales": ["fr", "en"],
   "clients": [
     {
       "clientId": "logitrack-dotnet-api",

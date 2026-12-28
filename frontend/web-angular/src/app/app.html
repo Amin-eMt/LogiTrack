@@ -37,7 +37,10 @@
         </small></div>
           <button class="quiet" (click)="auth.logout()">Déconnexion</button></div>
       } @else {
-        <button (click)="login()">Se connecter</button>
+        <div class="account-actions">
+          <button class="quiet" (click)="register()">Créer un compte</button>
+          <button (click)="login()">Se connecter</button>
+        </div>
       }
     </header>
     <main>
@@ -57,7 +60,10 @@
             <p>Gérez vos demandes, comparez les offres et suivez vos expéditions depuis un espace commun.</p>
             <div class="hero-actions">
               <button class="light-button" (click)="navigate('shipments')">Demandes et offres →</button>
-              @if (!auth.authenticated()) { <button class="hero-secondary" (click)="login()">Se connecter</button> }
+              @if (!auth.authenticated()) {
+                <button class="hero-secondary" (click)="login()">Se connecter</button>
+                <button class="hero-secondary" (click)="register()">Créer un compte</button>
+              }
             </div>
           </div>
           <div class="map-art" role="img" aria-label="Illustration d’un trajet de transport, sans données GPS réelles">
