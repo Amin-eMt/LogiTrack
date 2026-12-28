@@ -1,6 +1,6 @@
 package com.logitrack.shipmentservice;
 
-import com.logitrack.shipmentservice.dto.ShipmentDto;
+import com.logitrack.shipmentservice.dto.InternalAssignmentDto;
 import com.logitrack.shipmentservice.client.FleetReservationClient;
 import com.logitrack.shipmentservice.exception.ResourceNotFoundException;
 import com.logitrack.shipmentservice.service.ShipmentAssignmentService;
@@ -59,11 +59,8 @@ class InternalAssignmentControllerTest {
     @Test
     void foundReturnsOnlyMinimalAssignment() throws Exception {
         UUID id = UUID.randomUUID();
-        ShipmentDto shipment = new ShipmentDto();
-        shipment.setId(id);
-        shipment.setDriverUserId("keycloak-driver-sub");
-        shipment.setStatus("ASSIGNED");
-        when(assignments.findById(id)).thenReturn(shipment);
+        when(assignments.findInternalAssignmentById(id)).thenReturn(
+                new InternalAssignmentDto(id, "keycloak-driver-sub", "ASSIGNED", "keycloak-client-sub"));
         token("tracking-token", "tracking-service");
 
         mvc.perform(get("/internal/shipments/{id}/assignment", id)
@@ -72,13 +69,14 @@ class InternalAssignmentControllerTest {
                 .andExpect(jsonPath("$.shipmentId").value(id.toString()))
                 .andExpect(jsonPath("$.driverUserId").value("keycloak-driver-sub"))
                 .andExpect(jsonPath("$.status").value("ASSIGNED"))
+                .andExpect(jsonPath("$.clientUserId").value("keycloak-client-sub"))
                 .andExpect(jsonPath("$.vehiclePlate").doesNotExist());
     }
 
     @Test
     void missingShipmentReturns404() throws Exception {
         UUID id = UUID.randomUUID();
-        when(assignments.findById(id)).thenThrow(new ResourceNotFoundException("Shipment not found"));
+        when(assignments.findInternalAssignmentById(id)).thenThrow(new ResourceNotFoundException("Shipment not found"));
         token("tracking-token-missing", "tracking-service");
         mvc.perform(get("/internal/shipments/{id}/assignment", id)
                 .header("Authorization", "Bearer tracking-token-missing"))

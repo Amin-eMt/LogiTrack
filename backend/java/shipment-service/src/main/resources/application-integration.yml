@@ -19,3 +19,8 @@ logitrack:
     reservation:
       enabled: true
       base-url: ${FLEET_RESERVATION_BASE_URL}
+      service-auth:
+        enabled: ${FLEET_SERVICE_AUTH_ENABLED:true}
+        token-url: ${KEYCLOAK_ISSUER_URI}/protocol/openid-connect/token
+        client-id: ${FLEET_SERVICE_CLIENT_ID:}
+        client-secret: ${FLEET_SERVICE_CLIENT_SECRET:}

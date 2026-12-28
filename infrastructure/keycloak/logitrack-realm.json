@@ -11,6 +11,69 @@
       "directAccessGrantsEnabled": false
     },
     {
+      "clientId": "logitrack-shipment-api",
+      "protocol": "openid-connect",
+      "enabled": true,
+      "bearerOnly": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false
+    },
+    {
+      "clientId": "logitrack-identity-fleet-api",
+      "protocol": "openid-connect",
+      "enabled": true,
+      "bearerOnly": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false
+    },
+    {
+      "clientId": "logitrack-tracking-service",
+      "protocol": "openid-connect",
+      "enabled": true,
+      "publicClient": false,
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "protocolMappers": [{
+        "name": "shipment-audience",
+        "protocol": "openid-connect",
+        "protocolMapper": "oidc-audience-mapper",
+        "config": {
+          "included.client.audience": "logitrack-shipment-api",
+          "access.token.claim": "true",
+          "id.token.claim": "false"
+        }
+      }]
+    },
+    {
+      "clientId": "shipment-service",
+      "protocol": "openid-connect",
+      "enabled": true,
+      "publicClient": false,
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "protocolMappers": [{
+        "name": "fleet-audience",
+        "protocol": "openid-connect",
+        "protocolMapper": "oidc-audience-mapper",
+        "config": {
+          "included.client.audience": "logitrack-identity-fleet-api",
+          "access.token.claim": "true",
+          "id.token.claim": "false"
+        }
+      }]
+    },
+    {
+      "clientId": "identity-fleet-service",
+      "protocol": "openid-connect",
+      "enabled": true,
+      "publicClient": false,
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false
+    },
+    {
       "clientId": "logitrack-web",
       "protocol": "openid-connect",
       "enabled": true,
@@ -36,6 +99,26 @@
           "protocolMapper": "oidc-audience-mapper",
           "config": {
             "included.client.audience": "logitrack-dotnet-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        },
+        {
+          "name": "shipment-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.client.audience": "logitrack-shipment-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        },
+        {
+          "name": "fleet-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.client.audience": "logitrack-identity-fleet-api",
             "access.token.claim": "true",
             "id.token.claim": "false"
           }
@@ -68,6 +151,26 @@
             "access.token.claim": "true",
             "id.token.claim": "false"
           }
+        },
+        {
+          "name": "shipment-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.client.audience": "logitrack-shipment-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        },
+        {
+          "name": "fleet-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.client.audience": "logitrack-identity-fleet-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
         }
       ]
     }
@@ -81,10 +184,23 @@
         "name": "carrier"
       },
       {
+        "name": "transporteur",
+        "composite": true,
+        "composites": { "realm": ["carrier"] }
+      },
+      {
         "name": "driver"
       },
       {
+        "name": "chauffeur",
+        "composite": true,
+        "composites": { "realm": ["driver"] }
+      },
+      {
         "name": "admin"
+      },
+      {
+        "name": "tracking-service"
       }
     ]
   }

@@ -6,6 +6,7 @@ import com.logitrack.shipmentservice.domain.Offer.Status;
 import com.logitrack.shipmentservice.domain.Shipment;
 import com.logitrack.shipmentservice.domain.ShipmentRequest;
 import com.logitrack.shipmentservice.dto.AcceptOfferDto;
+import com.logitrack.shipmentservice.dto.InternalAssignmentDto;
 import com.logitrack.shipmentservice.dto.ShipmentDto;
 import com.logitrack.shipmentservice.event.EventPublisher;
 import com.logitrack.shipmentservice.event.OfferAcceptedPayload;
@@ -175,6 +176,14 @@ public class ShipmentAssignmentService {
         Shipment shipment = shipmentRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Shipment not found: " + id));
         return toDto(shipment);
+    }
+
+    @Transactional(readOnly = true)
+    public InternalAssignmentDto findInternalAssignmentById(UUID id) {
+        Shipment shipment = shipmentRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Shipment not found: " + id));
+        return new InternalAssignmentDto(shipment.getId(), shipment.getDriverUserId(),
+                shipment.getStatus().name(), shipment.getRequest().getClientUserId());
     }
 
     private ShipmentDto toDto(Shipment shipment) {

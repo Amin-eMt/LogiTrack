@@ -163,6 +163,8 @@ class _LoginPageState extends State<LoginPage> {
   final _shipment = TextEditingController();
   final _latitude = TextEditingController();
   final _longitude = TextEditingController();
+  final _incidentDescription = TextEditingController();
+  String _incidentType = 'BREAKDOWN';
   int _tab = 0;
   String? _activeShipment;
   List<Map<String, dynamic>> _notifications = [];
@@ -176,6 +178,7 @@ class _LoginPageState extends State<LoginPage> {
     _shipment.dispose();
     _latitude.dispose();
     _longitude.dispose();
+    _incidentDescription.dispose();
     super.dispose();
   }
 
@@ -292,6 +295,36 @@ class _LoginPageState extends State<LoginPage> {
         body: position.toTrackingPayload(),
       );
       if (mounted) setState(() => _message = 'Position du téléphone envoyée.');
+    });
+  }
+
+  Future<void> _reportIncident() async {
+    final shipment = _activeShipment;
+    final description = _incidentDescription.text.trim();
+    if (shipment == null) return;
+    if (description.isEmpty || description.length > 2000) {
+      setState(() => _message = 'Décrivez l’incident (1 à 2000 caractères).');
+      return;
+    }
+    await _perform(() async {
+      final result = await _api(
+        '/api/incidents',
+        method: 'POST',
+        body: {
+          'shipmentId': shipment,
+          'type': _incidentType,
+          'description': description,
+        },
+      );
+      if (mounted) {
+        setState(() {
+          _incidentDescription.clear();
+          final id = result is Map<String, dynamic> ? result['id'] : null;
+          _message = id is String
+              ? 'Incident signalé · $id'
+              : 'Incident signalé.';
+        });
+      }
     });
   }
 
@@ -448,6 +481,58 @@ class _LoginPageState extends State<LoginPage> {
                     child: const Text('Envoyer ces coordonnées'),
                   ),
                 ],
+              ),
+              const SizedBox(height: 20),
+              Text(
+                'Signaler un incident',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Le signalement est réservé au chauffeur affecté à cette mission active.',
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                initialValue: _incidentType,
+                decoration: const InputDecoration(
+                  labelText: 'Type d’incident',
+                  border: OutlineInputBorder(),
+                ),
+                items: const [
+                  DropdownMenuItem(value: 'BREAKDOWN', child: Text('Panne')),
+                  DropdownMenuItem(value: 'DELAY', child: Text('Retard')),
+                  DropdownMenuItem(
+                    value: 'DAMAGED_GOODS',
+                    child: Text('Marchandise endommagée'),
+                  ),
+                  DropdownMenuItem(value: 'OTHER', child: Text('Autre')),
+                ],
+                onChanged: _busy
+                    ? null
+                    : (value) {
+                        if (value != null) {
+                          setState(() => _incidentType = value);
+                        }
+                      },
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _incidentDescription,
+                minLines: 3,
+                maxLines: 5,
+                maxLength: 2000,
+                decoration: const InputDecoration(
+                  labelText: 'Description',
+                  hintText: 'Décrivez ce qui s’est passé…',
+                  border: OutlineInputBorder(),
+                  alignLabelWithHint: true,
+                ),
+              ),
+              const SizedBox(height: 8),
+              FilledButton.icon(
+                onPressed: _busy ? null : _reportIncident,
+                icon: const Icon(Icons.warning_amber_rounded),
+                label: const Text('Envoyer le signalement'),
               ),
             ],
           ] else ...[
