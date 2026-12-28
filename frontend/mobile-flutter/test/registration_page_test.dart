@@ -1,0 +1,97 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mobile/registration_page.dart';
+
+void main() {
+  for (final actor in RegistrationActor.values) {
+    testWidgets('registers ${actor.apiValue} with the correct fields', (
+      tester,
+    ) async {
+      Map<String, dynamic>? submitted;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: RegistrationPage(
+            actor: actor,
+            endpoint: 'http://localhost/api/registrations',
+            submit: (payload) async {
+              submitted = payload;
+            },
+          ),
+        ),
+      );
+      final fields = find.byType(TextFormField);
+      expect(fields, findsNWidgets(actor == RegistrationActor.carrier ? 7 : 5));
+      final values = [
+        'Salma',
+        'Test',
+        'salma@example.com',
+        'TestPassword123',
+        'TestPassword123',
+        if (actor == RegistrationActor.carrier) ...['12345-A-6', '1200'],
+      ];
+      for (var i = 0; i < values.length; i++) {
+        await tester.ensureVisible(fields.at(i));
+        await tester.enterText(fields.at(i), values[i]);
+      }
+      final button = find.text('Créer mon compte');
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(submitted?['type'], actor.apiValue);
+      expect(submitted?['email'], 'salma@example.com');
+      expect(
+        submitted?.containsKey('immatriculation'),
+        actor == RegistrationActor.carrier,
+      );
+      if (actor == RegistrationActor.carrier) {
+        expect(submitted?['capaciteKg'], 1200);
+      }
+      expect(find.text('Votre compte est créé.'), findsOneWidget);
+    });
+  }
+
+  testWidgets('rejects mismatched passwords and displays server errors', (
+    tester,
+  ) async {
+    var calls = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: RegistrationPage(
+          actor: RegistrationActor.client,
+          endpoint: 'http://localhost/api/registrations',
+          submit: (_) async {
+            calls++;
+            throw const RegistrationFailure(409);
+          },
+        ),
+      ),
+    );
+    final fields = find.byType(TextFormField);
+    final values = [
+      'Salma',
+      'Test',
+      'salma@example.com',
+      'TestPassword123',
+      'Different123',
+    ];
+    for (var i = 0; i < values.length; i++) {
+      await tester.ensureVisible(fields.at(i));
+      await tester.enterText(fields.at(i), values[i]);
+    }
+    final button = find.text('Créer mon compte');
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(calls, 0);
+    await tester.ensureVisible(fields.at(4));
+    await tester.enterText(fields.at(4), 'TestPassword123');
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(calls, 1);
+    expect(
+      find.text('Cette adresse ou immatriculation est déjà utilisée.'),
+      findsOneWidget,
+    );
+  });
+}

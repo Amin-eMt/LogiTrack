@@ -10,6 +10,8 @@ import 'package:flutter_appauth/flutter_appauth.dart';
 import 'device_location.dart';
 import 'session_claims.dart';
 import 'api_errors.dart';
+import 'mobile_ui.dart';
+import 'registration_page.dart';
 
 const issuer = String.fromEnvironment(
   'KEYCLOAK_ISSUER',
@@ -35,9 +37,25 @@ class LogiTrackApp extends StatelessWidget {
     title: 'LogiTrack',
     debugShowCheckedModeBanner: false,
     theme: ThemeData(
-      colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xff006b61)),
+      colorScheme: ColorScheme.fromSeed(seedColor: teal, primary: teal),
       useMaterial3: true,
       scaffoldBackgroundColor: const Color(0xfff3f6f8),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: Colors.white,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+          borderSide: const BorderSide(color: border),
+        ),
+      ),
+      cardTheme: CardThemeData(
+        color: Colors.white,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: const BorderSide(color: border),
+        ),
+      ),
     ),
     home: const LoginPage(),
   );
@@ -57,6 +75,18 @@ class _LoginPageState extends State<LoginPage> {
   SessionClaims? _claims;
   String _message = '';
   bool _busy = false;
+
+  Future<void> _openRegistration(RegistrationActor actor) async {
+    final login = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => RegistrationPage(
+          actor: actor,
+          endpoint: '$gateway/api/registrations',
+        ),
+      ),
+    );
+    if (mounted && login == true) await _login();
+  }
 
   Future<void> _login() async {
     setState(() {
@@ -82,7 +112,7 @@ class _LoginPageState extends State<LoginPage> {
           _accessToken = claims == null ? null : token;
           _idToken = result.idToken;
           _claims = claims;
-          _tab = claims?.isCarrier == true ? 0 : 1;
+          _tab = claims?.isCarrier == true ? -1 : 1;
           _message = _accessToken == null
               ? 'Jeton ou identité invalide.'
               : 'Connexion réussie.';
@@ -163,7 +193,7 @@ class _LoginPageState extends State<LoginPage> {
   final _shipment = TextEditingController();
   final _latitude = TextEditingController();
   final _longitude = TextEditingController();
-  int _tab = 0;
+  int _tab = -1;
   String? _activeShipment;
   List<Map<String, dynamic>> _notifications = [];
   int _notificationPage = 0;
@@ -339,7 +369,28 @@ class _LoginPageState extends State<LoginPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: const Text('LogiTrack'),
+      backgroundColor: navy,
+      foregroundColor: Colors.white,
+      toolbarHeight: 70,
+      title: const Row(
+        children: [
+          BrandMark(),
+          SizedBox(width: 12),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'LogiTrack',
+                style: TextStyle(fontSize: 21, fontWeight: FontWeight.w700),
+              ),
+              Text(
+                'Transport routier',
+                style: TextStyle(fontSize: 12, color: Color(0xff9cb5c2)),
+              ),
+            ],
+          ),
+        ],
+      ),
       actions: [
         if (_accessToken != null)
           IconButton(
@@ -352,7 +403,7 @@ class _LoginPageState extends State<LoginPage> {
                         _activeShipment = null;
                         _notifications = [];
                         _notificationPage = _notificationTotal = 0;
-                        _tab = 0;
+                        _tab = -1;
                       });
                     }
                   },
@@ -362,180 +413,318 @@ class _LoginPageState extends State<LoginPage> {
       ],
     ),
     body: SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          if (_accessToken == null) ...[
-            const Icon(Icons.local_shipping_outlined, size: 64),
-            const SizedBox(height: 16),
-            Text(
-              'Espace chauffeur',
-              style: Theme.of(context).textTheme.headlineMedium,
-            ),
-            const Text('Accédez à vos missions et transmettez votre position.'),
-            const SizedBox(height: 24),
-            FilledButton(
-              onPressed: _busy ? null : _login,
-              child: const Text('Se connecter'),
-            ),
-          ] else if (_tab == 0 && _claims?.isCarrier == true) ...[
-            Text(
-              'Mission de transport',
-              style: Theme.of(context).textTheme.headlineSmall,
-            ),
-            const SizedBox(height: 12),
-            if (_activeShipment == null)
-              TextField(
-                controller: _shipment,
-                decoration: const InputDecoration(
-                  labelText: 'Identifiant de l’expédition',
-                  border: OutlineInputBorder(),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 620),
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(18, 22, 18, 28),
+            children: [
+              const Text(
+                'PORTAIL LOGITRACK',
+                style: TextStyle(
+                  color: teal,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 1.2,
                 ),
               ),
-            const SizedBox(height: 12),
-            if (_activeShipment == null)
-              FilledButton(
-                onPressed: _busy ? null : _startMission,
-                child: const Text('Démarrer la mission'),
-              ),
-            if (_activeShipment != null) ...[
-              Text('Mission active · $_activeShipment'),
-              OutlinedButton(
-                onPressed: _busy
-                    ? null
-                    : () => setState(() {
-                        _activeShipment = null;
-                        _shipment.clear();
-                        _message = '';
-                      }),
-                child: const Text('Quitter cet affichage'),
-              ),
-              const SizedBox(height: 24),
-              Text(
-                'Position GPS',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              const Text(
-                'La position est envoyée uniquement lorsque vous appuyez sur le bouton.',
-              ),
-              FilledButton.icon(
-                onPressed: _busy ? null : _sendDevicePosition,
-                icon: const Icon(Icons.my_location),
-                label: const Text('Envoyer ma position'),
-              ),
-              ExpansionTile(
-                title: const Text('Coordonnées manuelles pour les essais'),
-                children: [
-                  TextField(
-                    controller: _latitude,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                      signed: true,
-                    ),
-                    decoration: const InputDecoration(labelText: 'Latitude'),
-                  ),
-                  TextField(
-                    controller: _longitude,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                      signed: true,
-                    ),
-                    decoration: const InputDecoration(labelText: 'Longitude'),
-                  ),
-                  const SizedBox(height: 12),
-                  FilledButton(
-                    onPressed: _busy ? null : _sendPosition,
-                    child: const Text('Envoyer ces coordonnées'),
-                  ),
-                ],
-              ),
-            ],
-          ] else ...[
-            Text(
-              'Notifications',
-              style: Theme.of(context).textTheme.headlineSmall,
-            ),
-            OutlinedButton(
-              onPressed: _busy ? null : _loadNotifications,
-              child: const Text('Actualiser'),
-            ),
-            for (final item in _notifications)
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
+              const SizedBox(height: 16),
+              if (_accessToken == null || _tab == -1) ...[
+                const PortalHero(),
+                const SizedBox(height: 24),
+              ],
+              if (_accessToken == null) ...[
+                PortalCard(
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Text(
-                        '${item['title'] ?? 'Notification'}',
-                        style: Theme.of(context).textTheme.titleMedium,
+                        'Espace chauffeur',
+                        style: Theme.of(context).textTheme.headlineMedium,
                       ),
-                      Text('${item['body'] ?? ''}'),
-                      if (item['readAt'] == null && item['id'] is String)
-                        TextButton(
-                          onPressed: _busy
-                              ? null
-                              : () => _markRead(item['id'] as String),
-                          child: const Text('Marquer comme lue'),
-                        ),
+                      const Text(
+                        'Accédez à vos missions et transmettez votre position.',
+                      ),
+                      const SizedBox(height: 24),
+                      FilledButton(
+                        onPressed: _busy ? null : _login,
+                        child: const Text('Se connecter'),
+                      ),
                     ],
                   ),
                 ),
-              ),
-            if (_notificationTotal > _pageSize)
-              Row(
-                children: [
-                  IconButton(
-                    onPressed: _busy || _notificationPage == 0
-                        ? null
-                        : () {
-                            setState(() => _notificationPage--);
-                            _loadNotifications();
-                          },
-                    icon: const Icon(Icons.chevron_left),
-                    tooltip: 'Page précédente',
+                const SizedBox(height: 22),
+                const Text(
+                  'Nouveau sur LogiTrack?',
+                  style: TextStyle(
+                    color: ink,
+                    fontSize: 21,
+                    fontWeight: FontWeight.w700,
                   ),
-                  Text('Page ${_notificationPage + 1}'),
-                  IconButton(
-                    onPressed:
-                        _busy ||
-                            (_notificationPage + 1) * _pageSize >=
-                                _notificationTotal
-                        ? null
-                        : () {
-                            setState(() => _notificationPage++);
-                            _loadNotifications();
-                          },
-                    icon: const Icon(Icons.chevron_right),
-                    tooltip: 'Page suivante',
+                ),
+                const SizedBox(height: 12),
+                PortalFeature(
+                  icon: Icons.person_outline,
+                  title: 'Inscription expéditeur',
+                  description: 'Créer un compte pour publier des demandes.',
+                  onTap: () => _openRegistration(RegistrationActor.client),
+                ),
+                const SizedBox(height: 10),
+                PortalFeature(
+                  icon: Icons.local_shipping_outlined,
+                  title: 'Inscription transporteur',
+                  description: 'Créer un compte et enregistrer votre véhicule.',
+                  onTap: () => _openRegistration(RegistrationActor.carrier),
+                ),
+              ] else if (_tab == -1) ...[
+                const Text(
+                  'VOS FONCTIONNALITÉS',
+                  style: TextStyle(
+                    color: teal,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1.2,
                   ),
-                ],
-              ),
-          ],
-          if (_busy) const LinearProgressIndicator(),
-          if (_message.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 16),
-              child: Semantics(liveRegion: true, child: Text(_message)),
-            ),
-        ],
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  'Espace de travail',
+                  style: TextStyle(
+                    color: ink,
+                    fontSize: 27,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                PortalFeature(
+                  icon: Icons.route_outlined,
+                  title: 'Mission de transport',
+                  description:
+                      'Démarrer une mission et envoyer votre position.',
+                  onTap: () => setState(() {
+                    _tab = 0;
+                    _message = '';
+                  }),
+                ),
+                const SizedBox(height: 12),
+                PortalFeature(
+                  icon: Icons.notifications_outlined,
+                  title: 'Notifications',
+                  description: 'Consulter les messages de votre compte.',
+                  color: const Color(0xff6743a2),
+                  background: const Color(0xffede3fc),
+                  onTap: () {
+                    setState(() {
+                      _tab = 1;
+                      _message = '';
+                    });
+                    _loadNotifications();
+                  },
+                ),
+              ] else if (_tab == 0 && _claims?.isCarrier == true) ...[
+                Text(
+                  'Mission de transport',
+                  style: const TextStyle(
+                    color: ink,
+                    fontSize: 27,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                PortalCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (_activeShipment == null)
+                        TextField(
+                          controller: _shipment,
+                          decoration: const InputDecoration(
+                            labelText: 'Identifiant de l’expédition',
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                      const SizedBox(height: 12),
+                      if (_activeShipment == null)
+                        FilledButton(
+                          onPressed: _busy ? null : _startMission,
+                          child: const Text('Démarrer la mission'),
+                        ),
+                      if (_activeShipment != null) ...[
+                        Text('Mission active · $_activeShipment'),
+                        OutlinedButton(
+                          onPressed: _busy
+                              ? null
+                              : () => setState(() {
+                                  _activeShipment = null;
+                                  _shipment.clear();
+                                  _message = '';
+                                }),
+                          child: const Text('Quitter cet affichage'),
+                        ),
+                        const SizedBox(height: 24),
+                        Text(
+                          'Position GPS',
+                          style: Theme.of(context).textTheme.titleLarge,
+                        ),
+                        const Text(
+                          'La position est envoyée uniquement lorsque vous appuyez sur le bouton.',
+                        ),
+                        FilledButton.icon(
+                          onPressed: _busy ? null : _sendDevicePosition,
+                          icon: const Icon(Icons.my_location),
+                          label: const Text('Envoyer ma position'),
+                        ),
+                        ExpansionTile(
+                          title: const Text(
+                            'Coordonnées manuelles pour les essais',
+                          ),
+                          children: [
+                            TextField(
+                              controller: _latitude,
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                    decimal: true,
+                                    signed: true,
+                                  ),
+                              decoration: const InputDecoration(
+                                labelText: 'Latitude',
+                              ),
+                            ),
+                            TextField(
+                              controller: _longitude,
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                    decimal: true,
+                                    signed: true,
+                                  ),
+                              decoration: const InputDecoration(
+                                labelText: 'Longitude',
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            FilledButton(
+                              onPressed: _busy ? null : _sendPosition,
+                              child: const Text('Envoyer ces coordonnées'),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ] else ...[
+                Text(
+                  'Notifications',
+                  style: Theme.of(context).textTheme.headlineSmall,
+                ),
+                OutlinedButton(
+                  onPressed: _busy ? null : _loadNotifications,
+                  child: const Text('Actualiser'),
+                ),
+                for (final item in _notifications)
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${item['title'] ?? 'Notification'}',
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                          Text('${item['body'] ?? ''}'),
+                          if (item['readAt'] == null && item['id'] is String)
+                            TextButton(
+                              onPressed: _busy
+                                  ? null
+                                  : () => _markRead(item['id'] as String),
+                              child: const Text('Marquer comme lue'),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                if (_notificationTotal > _pageSize)
+                  Row(
+                    children: [
+                      IconButton(
+                        onPressed: _busy || _notificationPage == 0
+                            ? null
+                            : () {
+                                setState(() => _notificationPage--);
+                                _loadNotifications();
+                              },
+                        icon: const Icon(Icons.chevron_left),
+                        tooltip: 'Page précédente',
+                      ),
+                      Text('Page ${_notificationPage + 1}'),
+                      IconButton(
+                        onPressed:
+                            _busy ||
+                                (_notificationPage + 1) * _pageSize >=
+                                    _notificationTotal
+                            ? null
+                            : () {
+                                setState(() => _notificationPage++);
+                                _loadNotifications();
+                              },
+                        icon: const Icon(Icons.chevron_right),
+                        tooltip: 'Page suivante',
+                      ),
+                    ],
+                  ),
+              ],
+              if (_busy) const LinearProgressIndicator(),
+              if (_message.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 16),
+                  child: Semantics(liveRegion: true, child: Text(_message)),
+                ),
+            ],
+          ),
+        ),
       ),
     ),
     bottomNavigationBar: _accessToken == null || _claims?.isCarrier != true
         ? null
         : NavigationBar(
-            selectedIndex: _tab,
-            onDestinationSelected: (index) => setState(() {
-              _tab = index;
-              _message = '';
-            }),
+            backgroundColor: navy,
+            indicatorColor: const Color(0xff174958),
+            selectedIndex: _tab + 1,
+            labelTextStyle: WidgetStateProperty.resolveWith(
+              (states) => TextStyle(
+                color: states.contains(WidgetState.selected)
+                    ? mint
+                    : const Color(0xffd5e5eb),
+                fontWeight: FontWeight.w600,
+                fontSize: 12,
+              ),
+            ),
+            onDestinationSelected: (index) {
+              if (_busy) return;
+              setState(() {
+                _tab = index - 1;
+                _message = '';
+              });
+              if (_tab == 1) _loadNotifications();
+            },
             destinations: const [
               NavigationDestination(
-                icon: Icon(Icons.route_outlined),
+                icon: Icon(Icons.home_outlined, color: Color(0xffd5e5eb)),
+                selectedIcon: Icon(Icons.home, color: mint),
+                label: 'Accueil',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.route_outlined, color: Color(0xffd5e5eb)),
+                selectedIcon: Icon(Icons.route, color: mint),
                 label: 'Mission',
               ),
               NavigationDestination(
-                icon: Icon(Icons.notifications_outlined),
+                icon: Icon(
+                  Icons.notifications_outlined,
+                  color: Color(0xffd5e5eb),
+                ),
+                selectedIcon: Icon(Icons.notifications, color: mint),
                 label: 'Notifications',
               ),
             ],
