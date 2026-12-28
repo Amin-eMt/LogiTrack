@@ -15,10 +15,11 @@
     <div class="nav-caption">ESPACE LOGISTIQUE</div>
     <nav aria-label="Navigation principale">
       @for (link of links; track link.id) {
-        @if (link.id !== 'accounts' || auth.actor()?.admin) {
+        @if ((auth.actor()?.admin && (link.id === 'home' || link.id === 'accounts')) ||
+          (!auth.actor()?.admin && link.id !== 'accounts')) {
         <button class="nav-item" [class.active]="section() === link.id"
           [attr.aria-current]="section() === link.id ? 'page' : null" (click)="navigate(link.id)">
-          <svg class="ui-icon" aria-hidden="true"><use [attr.href]="'#icon-' + link.id"/></svg>{{ link.label }}
+          <svg class="ui-icon" aria-hidden="true"><use [attr.href]="'#icon-' + (link.id === 'home' && auth.actor()?.admin ? 'accounts' : link.id)"/></svg>{{ link.id === 'home' && auth.actor()?.admin ? 'Tableau de bord' : link.id === 'accounts' ? 'Gestion des comptes' : link.label }}
         </button>
         }
       }
@@ -45,7 +46,9 @@
     </header>
     <main>
       @if (auth.error() && loginAttempted()) { <p role="alert">{{ auth.error() }}</p> }
-      @if (section() === 'home') {
+      @if (section() === 'home' && auth.actor()?.admin) {
+        <app-admin-dashboard (manageAccounts)="navigate('accounts')" />
+      } @else if (section() === 'home') {
         @if (auth.actor()?.carrier) {
           <section class="content-card">
             <h2>Votre véhicule de transport</h2>
