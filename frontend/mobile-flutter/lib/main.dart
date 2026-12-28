@@ -12,6 +12,7 @@ import 'session_claims.dart';
 import 'api_errors.dart';
 import 'mobile_ui.dart';
 import 'registration_page.dart';
+import 'shipment_marketplace.dart';
 
 const issuer = String.fromEnvironment(
   'KEYCLOAK_ISSUER',
@@ -108,13 +109,14 @@ class _LoginPageState extends State<LoginPage> {
         final claims = token == null
             ? null
             : SessionClaims.fromAccessToken(token);
+        final allowed = claims?.isClient == true || claims?.isCarrier == true;
         setState(() {
-          _accessToken = claims == null ? null : token;
-          _idToken = result.idToken;
-          _claims = claims;
-          _tab = claims?.isCarrier == true ? -1 : 1;
-          _message = _accessToken == null
-              ? 'Jeton ou identité invalide.'
+          _accessToken = allowed ? token : null;
+          _idToken = allowed ? result.idToken : null;
+          _claims = allowed ? claims : null;
+          _tab = claims?.isCarrier == true ? -1 : 0;
+          _message = !allowed
+              ? 'Cette application est réservée aux expéditeurs et transporteurs.'
               : 'Connexion réussie.';
         });
       }
@@ -530,6 +532,16 @@ class _LoginPageState extends State<LoginPage> {
                 ),
                 const SizedBox(height: 16),
                 PortalFeature(
+                  icon: Icons.search_outlined,
+                  title: 'Demandes de transport',
+                  description: 'Parcourir les trajets et envoyer une offre.',
+                  onTap: () => setState(() {
+                    _tab = 0;
+                    _message = '';
+                  }),
+                ),
+                const SizedBox(height: 10),
+                PortalFeature(
                   icon: Icons.route_outlined,
                   title: 'Mission de transport',
                   description:
@@ -554,7 +566,19 @@ class _LoginPageState extends State<LoginPage> {
                     _loadNotifications();
                   },
                 ),
-              ] else if (_tab == 0 && _claims?.isCarrier == true) ...[
+              ] else if (_tab == 0 && _claims != null) ...[
+                ShipmentMarketplace(
+                  gateway: gateway,
+                  accessToken: _accessToken!,
+                  subject: _claims!.subject,
+                  isCarrier: _claims!.isCarrier,
+                  onOpenMission: (shipmentId) => setState(() {
+                    _tab = 1;
+                    _shipment.text = shipmentId;
+                    _message = 'Expédition sélectionnée. Démarrez la mission quand le chauffeur est prêt.';
+                  }),
+                ),
+              ] else if (_tab == 1 && _claims?.isCarrier == true) ...[
                 Text(
                   'Mission de transport',
                   style: const TextStyle(
@@ -779,12 +803,12 @@ class _LoginPageState extends State<LoginPage> {
         ),
       ),
     ),
-    bottomNavigationBar: _accessToken == null || _claims?.isCarrier != true
+    bottomNavigationBar: _accessToken == null || _claims == null
         ? null
         : NavigationBar(
             backgroundColor: navy,
             indicatorColor: const Color(0xff174958),
-            selectedIndex: _tab + 1,
+            selectedIndex: _claims!.isCarrier ? _tab + 1 : (_tab == 0 ? 0 : 1),
             labelTextStyle: WidgetStateProperty.resolveWith(
               (states) => TextStyle(
                 color: states.contains(WidgetState.selected)
@@ -796,32 +820,65 @@ class _LoginPageState extends State<LoginPage> {
             ),
             onDestinationSelected: (index) {
               if (_busy) return;
+              final nextTab = _claims!.isCarrier
+                  ? index - 1
+                  : (index == 0 ? 0 : 2);
               setState(() {
-                _tab = index - 1;
+                _tab = nextTab;
                 _message = '';
               });
-              if (_tab == 1) _loadNotifications();
+              if (_tab == 2) _loadNotifications();
             },
-            destinations: const [
-              NavigationDestination(
-                icon: Icon(Icons.home_outlined, color: Color(0xffd5e5eb)),
-                selectedIcon: Icon(Icons.home, color: mint),
-                label: 'Accueil',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.route_outlined, color: Color(0xffd5e5eb)),
-                selectedIcon: Icon(Icons.route, color: mint),
-                label: 'Mission',
-              ),
-              NavigationDestination(
-                icon: Icon(
-                  Icons.notifications_outlined,
-                  color: Color(0xffd5e5eb),
-                ),
-                selectedIcon: Icon(Icons.notifications, color: mint),
-                label: 'Notifications',
-              ),
-            ],
+            destinations: _claims!.isCarrier
+                ? const [
+                    NavigationDestination(
+                      icon: Icon(Icons.home_outlined, color: Color(0xffd5e5eb)),
+                      selectedIcon: Icon(Icons.home, color: mint),
+                      label: 'Accueil',
+                    ),
+                    NavigationDestination(
+                      icon: Icon(
+                        Icons.search_outlined,
+                        color: Color(0xffd5e5eb),
+                      ),
+                      selectedIcon: Icon(Icons.search, color: mint),
+                      label: 'Demandes',
+                    ),
+                    NavigationDestination(
+                      icon: Icon(
+                        Icons.route_outlined,
+                        color: Color(0xffd5e5eb),
+                      ),
+                      selectedIcon: Icon(Icons.route, color: mint),
+                      label: 'Mission',
+                    ),
+                    NavigationDestination(
+                      icon: Icon(
+                        Icons.notifications_outlined,
+                        color: Color(0xffd5e5eb),
+                      ),
+                      selectedIcon: Icon(Icons.notifications, color: mint),
+                      label: 'Notifications',
+                    ),
+                  ]
+                : const [
+                    NavigationDestination(
+                      icon: Icon(
+                        Icons.inventory_2_outlined,
+                        color: Color(0xffd5e5eb),
+                      ),
+                      selectedIcon: Icon(Icons.inventory_2, color: mint),
+                      label: 'Mes demandes',
+                    ),
+                    NavigationDestination(
+                      icon: Icon(
+                        Icons.notifications_outlined,
+                        color: Color(0xffd5e5eb),
+                      ),
+                      selectedIcon: Icon(Icons.notifications, color: mint),
+                      label: 'Notifications',
+                    ),
+                  ],
           ),
   );
 }
