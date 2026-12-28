@@ -16,7 +16,7 @@ from urllib.request import Request, urlopen
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--url", default="http://localhost:8080")
+    parser.add_argument("--url", default="http://localhost:8180")
     parser.add_argument("--realm", default="logitrack")
     parser.add_argument("--apply", action="store_true")
     args = parser.parse_args()
@@ -82,6 +82,7 @@ def main():
         fd = os.open(output, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as file:
             file.write("REGISTRATION_ENABLED=true\n")
+            file.write("REGISTRATION_KEYCLOAK_BASE_URL=" + base + "\n")
             file.write("REGISTRATION_CLIENT_ID=" + client_id + "\n")
             file.write("REGISTRATION_CLIENT_SECRET=" + secret + "\n")
             file.write("REGISTRATION_KEYCLOAK_REALM=" + args.realm + "\n")

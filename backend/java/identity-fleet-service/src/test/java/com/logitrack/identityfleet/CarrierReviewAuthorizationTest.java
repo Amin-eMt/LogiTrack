@@ -31,12 +31,14 @@ class CarrierReviewAuthorizationTest {
         when(decoder.decode(anyString())).thenAnswer(i -> {
             String token = i.getArgument(0);
             return Jwt.withTokenValue(token).header("alg", "none").subject("test-subject")
-                .claim("realm_access", Map.of("roles", List.of(token.equals("admin") ? "admin" : "client"))).build();
+                .audience(List.of(token.equals("wrong-audience") ? "other-api" : "logitrack-identity-fleet-api"))
+                .claim("realm_access", Map.of("roles", List.of((token.equals("admin") || token.equals("wrong-audience")) ? "admin" : "client"))).build();
         });
         when(reviews.pending(0, 20)).thenReturn(Page.empty());
         String path = "/api/admin/carrier-registrations";
         mvc.perform(get(path)).andExpect(status().isUnauthorized());
         mvc.perform(get(path).header("Authorization", "Bearer client")).andExpect(status().isForbidden());
+        mvc.perform(get(path).header("Authorization", "Bearer wrong-audience")).andExpect(status().isForbidden());
         mvc.perform(get(path).header("Authorization", "Bearer admin")).andExpect(status().isOk());
     }
 }

@@ -1,8 +1,4 @@
 {
-  "/api/registrations": {
-    "target": "http://127.0.0.1:8081",
-    "changeOrigin": true
-  },
   "/api/utilisateurs": {
     "target": "http://127.0.0.1:8081",
     "changeOrigin": true

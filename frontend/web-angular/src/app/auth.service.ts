@@ -58,7 +58,15 @@ export class AuthService {
       await this.initialize();
       if (!this.oauth.loginUrl) return;
     }
-    this.oauth.initCodeFlow();
+    this.oauth.initCodeFlow(undefined, { ui_locales: 'fr' });
+  }
+
+  async register(): Promise<void> {
+    if (!this.oauth.loginUrl) {
+      await this.initialize();
+      if (!this.oauth.loginUrl) return;
+    }
+    this.oauth.initCodeFlow(undefined, { prompt: 'create', ui_locales: 'fr' });
   }
 
   logout(): void {

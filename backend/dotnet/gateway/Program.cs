@@ -39,6 +39,26 @@ builder.Services.AddAuthorization(options =>
         policy.AuthenticationSchemes.Add("fleet-audience");
         policy.RequireAuthenticatedUser();
     });
+    options.AddPolicy("fleet-admin", policy =>
+    {
+        policy.AuthenticationSchemes.Add("fleet-audience");
+        policy.RequireAuthenticatedUser();
+        policy.RequireAssertion(context =>
+        {
+            var realmAccess = context.User.FindFirst("realm_access")?.Value;
+            if (realmAccess is null) return false;
+            try
+            {
+                using var json = JsonDocument.Parse(realmAccess);
+                return json.RootElement.TryGetProperty("roles", out var roles) &&
+                    roles.ValueKind == JsonValueKind.Array &&
+                    roles.EnumerateArray().Any(role => role.ValueKind == JsonValueKind.String &&
+                        (string.Equals(role.GetString(), "admin", StringComparison.OrdinalIgnoreCase) ||
+                         string.Equals(role.GetString(), "administrateur", StringComparison.OrdinalIgnoreCase)));
+            }
+            catch (JsonException) { return false; }
+        });
+    });
     options.AddPolicy("tracking-service", policy =>
     {
         policy.AuthenticationSchemes.Add("shipment-audience");

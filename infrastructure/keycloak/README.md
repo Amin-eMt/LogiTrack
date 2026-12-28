@@ -27,6 +27,8 @@ docker compose --env-file infrastructure/keycloak/.env down
 
 Le realm `logitrack` est importé au premier démarrage. Il contient les rôles `client`, `carrier`, `driver`, `admin`, `transporteur`, `chauffeur` et `tracking-service`. `transporteur` inclut le rôle technique `carrier` ; `chauffeur` inclut `driver`, attendu par les routes .NET. Il contient aussi les clients publics web/mobile, les audiences API .NET/Shipment/Fleet et les clients de service Tracking/Shipment/Fleet. Keycloak ignore l’import si le realm existe déjà.
 
+Le thème de connexion LogiTrack se trouve dans `themes/logitrack/login`. Il hérite du thème Keycloak `keycloak.v2` et surcharge uniquement les styles : marque, couleurs, carte de formulaire, champs et boutons. Le realm utilise le français par défaut, avec l’anglais disponible. Le dossier est monté dans le conteneur Keycloak par `docker-compose.yml`.
+
 Après le premier démarrage **et après chaque ajout à un realm existant**, appliquer la configuration de démonstration :
 
 ```powershell

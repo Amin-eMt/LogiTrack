@@ -1,71 +1,109 @@
 # Inscription et validation des transporteurs
 
-## Parcours
+## Contrat
 
-POST /api/registrations accepte un objet JSON pour CLIENT. Pour TRANSPORTEUR,
-envoyer multipart/form-data avec une partie `registration` de type
-application/json et une partie `document` contenant un PDF, JPEG ou PNG de
-5 Mio maximum. La plaque et la capacité en kg sont requises pour le transporteur.
-Les champs acceptés sont nom, prenom, email, password, type, immatriculation et
-capaciteKg. Tout champ inconnu est refusé. Le serveur choisit le rôle.
+POST /api/registrations accepte application/json pour CLIENT. Champs nom,
+prenom, email, password (8 à 128 caractères), type. Le serveur refuse les champs
+inconnus et attribue le rôle. Réponse 201 :
+`{"role":"CLIENT","status":"ACTIVE","registrationId":null}`.
 
-Le client reçoit 201 avec `{"role":"CLIENT","status":"ACTIVE","registrationId":null}`.
-Le transporteur reçoit 202 avec `{"role":"TRANSPORTEUR","status":"PENDING","registrationId":"<uuid>"}`.
-Son compte Keycloak est désactivé. Le profil Fleet, le véhicule et le chauffeur
-partagent le même sujet Keycloak. Le compte devient utilisable après approbation.
+Pour TRANSPORTEUR, envoyer multipart/form-data avec une partie `registration`
+de type application/json contenant les mêmes champs, plus immatriculation
+(maximum 20 caractères) et capaciteKg (entier positif). La partie `document`
+contient un PDF, JPEG ou PNG de 5 Mio maximum. Réponse 202 :
+`{"role":"TRANSPORTEUR","status":"PENDING","registrationId":"<uuid>"}`.
+Le compte Keycloak reste désactivé jusqu’à approbation. Le profil Fleet, le
+véhicule et le chauffeur utilisent le même sujet Keycloak.
 
 ## Administration
 
-Toutes ces routes exigent un JWT administrateur (realm role admin ou
-administrateur, audience Fleet lorsque sa validation est configurée).
+Toutes les routes exigent un JWT avec audience logitrack-identity-fleet-api
+et rôle realm admin ou administrateur. YARP et Java vérifient ces conditions.
 
 - GET /api/admin/carrier-registrations?page=0&size=20 renvoie une page Spring
-  contenant les résumés id, email, status et createdAt. Taille maximale 100.
-- GET /api/admin/carrier-registrations/{id}/document renvoie le fichier en
-  téléchargement privé avec Cache-Control no-store.
-- POST /api/admin/carrier-registrations/{id}/approve active le compte et renvoie
-  le résumé APPROVED. Une activation échouée laisse APPROVING et peut être
-  relancée. Un dossier refusé ne peut pas être approuvé.
+  de résumés id, email, status et createdAt. Taille maximale 100.
+- GET /api/admin/carrier-registrations/{id}/document renvoie le document
+  en téléchargement avec Cache-Control no-store.
+- POST /api/admin/carrier-registrations/{id}/approve active le compte et
+  renvoie le résumé APPROVED. Une panne Keycloak laisse APPROVING, réessayable.
 - POST /api/admin/carrier-registrations/{id}/reject renvoie REJECTED et conserve
-  le compte désactivé. Un dossier en cours d’activation ne peut pas être refusé.
+  le compte désactivé. Un dossier APPROVING ne peut plus être refusé.
 
-Les décisions effacent le contenu chiffré du dossier actif. Les sauvegardes de
-base restent soumises à leur propre politique de rétention. Prévoir une procédure
-de rapprochement pour les comptes refusés ou les activations interrompues.
+Erreurs principales 400 validation ou rôle invalide, 401 JWT absent ou invalide
+pour l’administration, 403 rôle ou audience insuffisants selon la couche,
+404 dossier ou document absent, 409 doublon ou état incompatible, 413 fichier
+trop grand, 429 limite locale de requêtes, 503 Keycloak ou chiffrement indisponible.
 
-Erreurs principales 400 validation ou rôle invalide, 401 absence de JWT pour
-l’administration, 403 rôle insuffisant, 404 dossier ou document absent, 409
-doublon ou état incompatible, 413 fichier trop grand, 429 limite locale de
-requêtes, 503 Keycloak ou chiffrement indisponible.
+## Stockage et sécurité
 
-## Configuration
+Le schéma identity_fleet conserve uniquement le contenu chiffré AES-GCM avec
+nonce aléatoire de 12 octets et tag de 128 bits. Le type déclaré est comparé à la
+signature du fichier. Les décisions effacent le contenu du dossier actif.
+Les sauvegardes restent soumises à leur politique de rétention. La vérification
+de signature ne remplace pas une analyse antimalware. Prévoir cette analyse
+et un limiteur partagé à la passerelle avant exposition publique.
 
-Le client confidentiel `logitrack-registration` doit disposer d’un compte de
-service autorisé à gérer les utilisateurs et lire les rôles du realm. Utiliser
-les rôles realm existants client et carrier (ou transporteur selon configuration).
-La configuration existante REGISTRATION_ENABLED, REGISTRATION_KEYCLOAK_BASE_URL,
-REGISTRATION_KEYCLOAK_REALM, REGISTRATION_CLIENT_ID et
-REGISTRATION_CLIENT_SECRET doit être fournie au processus Java. Le script local
-scripts/configure-registration-local.py provisionne un client lorsque nécessaire.
-Ne jamais publier les secrets. Fournir REGISTRATION_DOCUMENT_KEY, une clé AES
-256 bits encodée en Base64, depuis le gestionnaire de secrets. Conserver la clé
-hors de la base et prévoir sa rotation avec migration des documents existants.
+## Configuration locale PowerShell
 
-Le chiffrement utilise AES-GCM avec un nonce aléatoire de 12 octets et un tag
-de 128 bits. Le type déclaré est contrôlé avec la signature du fichier. Cette
-vérification ne constitue pas une analyse antivirus. Prévoir une analyse
-antimalware et des limites de débit au niveau de la passerelle avant exposition
-publique. Le limiteur mémoire actuel convient à une instance locale.
+Démarrer Keycloak suivant infrastructure/keycloak/README.md. Pour un nouveau
+client local uniquement, depuis la racine :
 
-La route publique YARP POST /api/registrations doit rester accessible. Pour
-l’administration, Amine doit ajouter une route YARP vers Fleet pour
-/api/admin/carrier-registrations/{**remainder}, avec validation JWT et audience
-Fleet. Java vérifie également le rôle. Flutter doit envoyer la partie JSON et
-le fichier pour un transporteur, et afficher l’attente pour HTTP 202.
+```powershell
+python scripts/configure-registration-local.py --apply
+```
 
-## Vérification
+Le script demande un administrateur Keycloak et crée le client confidentiel
+logitrack-registration avec les droits realm-management manage-users et
+view-realm. Il écrit .env.registration, ignoré par Git. Si le client existe déjà,
+le script s’arrête sans changer son secret. Utiliser alors la configuration
+locale existante. Le realm doit contenir les rôles client et carrier.
 
-Depuis backend/java/identity-fleet-service, exécuter
-`mvn -o test "-Dspring.profiles.active=local" "-Dsecurity.oauth2.enabled=false"`.
-Les tests utilisent H2 et des doubles Keycloak. Une vérification avec un vrai
-realm, la clé de chiffrement et YARP reste nécessaire avant la démonstration.
+Charger les variables dans le terminal Java sans les afficher :
+
+```powershell
+Get-Content .env.registration | ForEach-Object {
+    if ($_ -match '^([A-Za-z_][A-Za-z0-9_]*)=(.*)$') {
+        [Environment]::SetEnvironmentVariable($Matches[1], $Matches[2], 'Process')
+    }
+}
+# Fournir REGISTRATION_DOCUMENT_KEY depuis le gestionnaire de secrets.
+# Pour une base H2 temporaire neuve uniquement, une clé de session peut être créée :
+$env:REGISTRATION_DOCUMENT_KEY = [Convert]::ToBase64String(
+    [Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+$env:SPRING_PROFILES_ACTIVE = 'local'
+$env:KEYCLOAK_ENABLED = 'true'
+$env:KEYCLOAK_ISSUER_URI = 'http://localhost:8180/realms/logitrack'
+$env:KEYCLOAK_JWK_SET_URI = "$env:KEYCLOAK_ISSUER_URI/protocol/openid-connect/certs"
+$env:KEYCLOAK_AUDIENCE = 'logitrack-identity-fleet-api'
+mvn -f backend/java/identity-fleet-service package -DskipTests
+java -jar backend/java/identity-fleet-service/target/identity-fleet-service-0.0.1-SNAPSHOT.jar
+```
+
+Pour une base persistante, conserver la même clé hors de Git et prévoir une
+rotation avec migration des documents. La clé Base64 doit contenir 32 octets.
+Ne pas régénérer la clé d’une base existante.
+
+Dans un second terminal, depuis la racine :
+
+```powershell
+$env:ASPNETCORE_ENVIRONMENT = 'Development'
+$env:ASPNETCORE_URLS = 'http://localhost:5000'
+dotnet run --no-launch-profile --project backend/dotnet/gateway
+```
+
+## Vérification et Flutter
+
+```powershell
+mvn -f backend/java/identity-fleet-service -o verify "-Dspring.profiles.active=local" "-Dsecurity.oauth2.enabled=false"
+dotnet build backend/dotnet/gateway/Gateway.csproj
+```
+
+Le formulaire Flutter actuel envoie du JSON et ne reconnaît que 201.
+Pour le transporteur, ajouter un sélecteur de fichier, envoyer les deux parties
+multipart avec leur type MIME et traiter 202 comme une inscription en attente.
+Le client conserve son envoi JSON et son traitement 201. Le compte transporteur
+ne peut pas se connecter avant approbation. Les appels administratifs passent
+par YARP avec un jeton admin destiné à Fleet.
+
+Les tests automatisés utilisent H2 et des doubles Keycloak. Un parcours complet
+avec un vrai compte Keycloak et un fichier réel reste à vérifier localement.

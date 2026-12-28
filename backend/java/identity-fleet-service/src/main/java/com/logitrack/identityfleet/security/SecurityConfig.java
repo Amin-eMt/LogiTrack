@@ -58,7 +58,14 @@ public class SecurityConfig {
                 .requestMatchers("/actuator/health", "/actuator/info", "/v3/api-docs/**", "/swagger-ui/**").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/registrations").permitAll()
                 .requestMatchers("/api/admin/carrier-registrations", "/api/admin/carrier-registrations/**")
-                    .hasAnyRole("ADMIN", "ADMINISTRATEUR")
+                    .access((authentication, context) -> {
+                        var principal = authentication.get();
+                        boolean allowed = principal instanceof JwtAuthenticationToken jwt
+                            && jwt.getToken().getAudience().contains("logitrack-identity-fleet-api")
+                            && principal.getAuthorities().stream().anyMatch(a ->
+                                a.getAuthority().equals("ROLE_ADMIN") || a.getAuthority().equals("ROLE_ADMINISTRATEUR"));
+                        return new AuthorizationDecision(allowed);
+                    })
                 .requestMatchers("/api/reservations", "/api/reservations/**").access((authentication, context) -> {
                     var principal = authentication.get();
                     boolean allowed = principal instanceof JwtAuthenticationToken jwt
