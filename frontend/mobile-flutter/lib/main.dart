@@ -474,42 +474,25 @@ class _LoginPageState extends State<LoginPage> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Text(
-                        'Espace chauffeur',
+                        'Le transport, en toute confiance.',
                         style: Theme.of(context).textTheme.headlineMedium,
                       ),
                       const Text(
-                        'Accédez à vos missions et transmettez votre position.',
+                        'Publiez une demande, trouvez un transporteur et suivez chaque étape de votre livraison depuis votre téléphone.',
                       ),
-                      const SizedBox(height: 24),
+                      const SizedBox(height: 20),
                       FilledButton(
                         onPressed: _busy ? null : _login,
                         child: const Text('Se connecter'),
                       ),
+                      const SizedBox(height: 10),
+                      OutlinedButton.icon(
+                        onPressed: _busy ? null : () => _openRegistration(RegistrationActor.client),
+                        icon: const Icon(Icons.person_add_alt_1_outlined),
+                        label: const Text('S’inscrire'),
+                      ),
                     ],
                   ),
-                ),
-                const SizedBox(height: 22),
-                const Text(
-                  'Nouveau sur LogiTrack?',
-                  style: TextStyle(
-                    color: ink,
-                    fontSize: 21,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                PortalFeature(
-                  icon: Icons.person_outline,
-                  title: 'Inscription expéditeur',
-                  description: 'Créer un compte pour publier des demandes.',
-                  onTap: () => _openRegistration(RegistrationActor.client),
-                ),
-                const SizedBox(height: 10),
-                PortalFeature(
-                  icon: Icons.local_shipping_outlined,
-                  title: 'Inscription transporteur',
-                  description: 'Créer un compte et enregistrer votre véhicule.',
-                  onTap: () => _openRegistration(RegistrationActor.carrier),
                 ),
               ] else if (_tab == -1) ...[
                 const Text(

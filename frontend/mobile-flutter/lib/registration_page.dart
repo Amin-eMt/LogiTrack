@@ -3,10 +3,21 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:file_picker/file_picker.dart';
 
 import 'mobile_ui.dart';
 
 enum RegistrationActor { client, carrier }
+
+String _documentMimeType(String name) {
+  final extension = name.split('.').last.toLowerCase();
+  return switch (extension) {
+    'pdf' => 'application/pdf',
+    'jpg' || 'jpeg' => 'image/jpeg',
+    'png' => 'image/png',
+    _ => 'application/octet-stream',
+  };
+}
 
 extension RegistrationActorLabels on RegistrationActor {
   String get label =>
@@ -27,23 +38,49 @@ class RegistrationFailure implements Exception {
   };
 }
 
-typedef RegistrationSubmit = Future<void> Function(
+typedef RegistrationSubmit = Future<int> Function(
   Map<String, dynamic> payload,
+  PlatformFile? document,
 );
 
-Future<void> submitRegistration(
+Future<int> submitRegistration(
   String endpoint,
   Map<String, dynamic> payload,
+  PlatformFile? document,
 ) async {
   final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
   try {
     final request = await client.postUrl(Uri.parse(endpoint));
-    request.headers.contentType = ContentType.json;
-    request.write(jsonEncode(payload));
+    if (payload['type'] == 'TRANSPORTEUR') {
+      if (document?.bytes == null) throw const RegistrationFailure(400);
+      final boundary = 'LogiTrack${DateTime.now().microsecondsSinceEpoch}';
+      request.headers.set(
+        HttpHeaders.contentTypeHeader,
+        'multipart/form-data; boundary=$boundary',
+      );
+      request.write('--$boundary\r\n');
+      request.write('Content-Disposition: form-data; name="registration"\r\n');
+      request.write('Content-Type: application/json; charset=utf-8\r\n\r\n');
+      request.write(jsonEncode(payload));
+      request.write('\r\n--$boundary\r\n');
+      request.write(
+        'Content-Disposition: form-data; name="document"; filename="${document!.name.replaceAll('"', '')}"\r\n',
+      );
+      request.write(
+        'Content-Type: ${_documentMimeType(document.name)}\r\n\r\n',
+      );
+      request.add(document.bytes!);
+      request.write('\r\n--$boundary--\r\n');
+    } else {
+      request.headers.contentType = ContentType.json;
+      request.write(jsonEncode(payload));
+    }
     final response = await request.close().timeout(const Duration(seconds: 20));
     final status = response.statusCode;
     await response.drain<void>().timeout(const Duration(seconds: 20));
-    if (status != 201) throw RegistrationFailure(status);
+    final expected = payload['type'] == 'TRANSPORTEUR' ? 202 : 201;
+    if (status != expected) throw RegistrationFailure(status);
+    return status;
   } finally {
     client.close(force: true);
   }
@@ -55,10 +92,12 @@ class RegistrationPage extends StatefulWidget {
     required this.actor,
     required this.endpoint,
     this.submit,
+    this.pickDocument,
   });
   final RegistrationActor actor;
   final String endpoint;
   final RegistrationSubmit? submit;
+  final Future<PlatformFile?> Function()? pickDocument;
 
   @override
   State<RegistrationPage> createState() => _RegistrationPageState();
@@ -73,6 +112,7 @@ class _RegistrationPageState extends State<RegistrationPage> {
   final _confirmation = TextEditingController();
   final _plate = TextEditingController();
   final _capacity = TextEditingController();
+  PlatformFile? _document;
   bool _busy = false;
   bool _complete = false;
   bool _hidePassword = true;
@@ -80,6 +120,28 @@ class _RegistrationPageState extends State<RegistrationPage> {
   late RegistrationActor _actor = widget.actor;
 
   bool get _carrier => _actor == RegistrationActor.carrier;
+
+  Future<void> _pickDocument() async {
+    final picked = widget.pickDocument != null
+        ? await widget.pickDocument!()
+        : (await FilePicker.platform.pickFiles(
+            type: FileType.custom,
+            allowedExtensions: const ['pdf', 'jpg', 'jpeg', 'png'],
+            withData: true,
+          ))?.files.single;
+    if (!mounted || picked == null) return;
+    if (picked.size > 5 * 1024 * 1024 || picked.bytes == null) {
+      setState(() {
+        _document = null;
+        _error = 'Choisissez un PDF ou une image de 5 Mio maximum.';
+      });
+      return;
+    }
+    setState(() {
+      _document = picked;
+      _error = null;
+    });
+  }
 
   void _selectActor(RegistrationActor actor) {
     if (_busy || _actor == actor) return;
@@ -124,8 +186,16 @@ class _RegistrationPageState extends State<RegistrationPage> {
       if (_carrier) 'capaciteKg': int.parse(_capacity.text.trim()),
     };
     try {
+      if (_carrier && _document == null && widget.submit == null) {
+        setState(() => _error = 'Joignez votre permis ou justificatif.');
+        return;
+      }
       await (widget.submit ??
-          (data) => submitRegistration(widget.endpoint, data))(payload);
+          (data, document) => submitRegistration(
+            widget.endpoint,
+            data,
+            document,
+          ))(payload, _document);
       if (!mounted) return;
       _password.clear();
       _confirmation.clear();
@@ -224,11 +294,19 @@ class _RegistrationPageState extends State<RegistrationPage> {
                     ? null
                     : (selection) => _selectActor(selection.first),
                 style: ButtonStyle(
-                  foregroundColor: WidgetStateProperty.resolveWith((states) =>
-                      states.contains(WidgetState.selected) ? Colors.white : ink),
-                  backgroundColor: WidgetStateProperty.resolveWith((states) =>
-                      states.contains(WidgetState.selected) ? teal : Colors.white),
-                  side: WidgetStateProperty.all(const BorderSide(color: border)),
+                  foregroundColor: WidgetStateProperty.resolveWith(
+                    (states) => states.contains(WidgetState.selected)
+                        ? Colors.white
+                        : ink,
+                  ),
+                  backgroundColor: WidgetStateProperty.resolveWith(
+                    (states) => states.contains(WidgetState.selected)
+                        ? teal
+                        : Colors.white,
+                  ),
+                  side: WidgetStateProperty.all(
+                    const BorderSide(color: border),
+                  ),
                 ),
               ),
               const SizedBox(height: 10),
@@ -254,7 +332,7 @@ class _RegistrationPageState extends State<RegistrationPage> {
                           const SizedBox(height: 10),
                           Text(
                             _carrier
-                                ? 'Demande envoyée à l’administrateur'
+                                ? 'En attente de validation administrateur'
                                 : 'Votre compte est créé.',
                             style: TextStyle(
                               color: ink,
@@ -271,7 +349,8 @@ class _RegistrationPageState extends State<RegistrationPage> {
                           ],
                           const SizedBox(height: 14),
                           FilledButton(
-                            onPressed: () => Navigator.of(context).pop(!_carrier),
+                            onPressed: () =>
+                                Navigator.of(context).pop(!_carrier),
                             child: Text(
                               _carrier ? 'Retour à l’accueil' : 'Se connecter',
                             ),
@@ -347,6 +426,23 @@ class _RegistrationPageState extends State<RegistrationPage> {
                                       ? 'Saisissez une capacité entière positive.'
                                       : null;
                                 },
+                              ),
+                              const SizedBox(height: 2),
+                              OutlinedButton.icon(
+                                onPressed: _busy ? null : _pickDocument,
+                                icon: const Icon(Icons.upload_file_outlined),
+                                label: Text(
+                                  _document == null
+                                      ? 'Joindre permis / justificatif'
+                                      : 'Document : ${_document!.name}',
+                                ),
+                              ),
+                              const Padding(
+                                padding: EdgeInsets.only(bottom: 12),
+                                child: Text(
+                                  'PDF, JPEG ou PNG — 5 Mio maximum',
+                                  style: TextStyle(color: muted, fontSize: 12),
+                                ),
                               ),
                             ],
                             if (_error != null) ...[
