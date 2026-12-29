@@ -75,6 +75,9 @@ public class ReservationService {
         if (!carrier.getId().toString().equals(transporteurId)) {
             throw new ResourceConflictException("Les ressources doivent appartenir au transporteur de l'offre acceptée");
         }
+        if (!carrierUser.getId().toString().equals(chauffeur.getUtilisateurId())) {
+            throw new ResourceConflictException("Le transporteur affecté doit conduire son propre véhicule");
+        }
 
         // Contrôle d'optimisme : la ressource doit être disponible et non réservée.
         if (!Boolean.TRUE.equals(chauffeur.getDisponible())) {
@@ -110,34 +113,25 @@ public class ReservationService {
      */
     @Transactional
     public Reservation reserveByResource(ReservationByResourceRequest request) {
-        Chauffeur chauffeur;
-        if (request.getDriverUserId() != null && request.getDriverUserId().equals(request.getCarrierUserId())) {
-            String registeredPlate = vehiclePlateForCarrier(request.getCarrierUserId());
-            if (!registeredPlate.equals(request.getVehiclePlate())) {
-                throw new ResourceConflictException("Le véhicule ne correspond pas au transporteur de l’offre");
-            }
-            // Un transporteur peut conduire lui-même. Le verrou évite de créer deux profils
-            // techniques lors de réservations simultanées pour le même utilisateur.
-            Utilisateur user = utilisateurRepository.findByKeycloakSubForUpdate(request.getDriverUserId())
-                    .filter(u -> u.getRole() == Utilisateur.Role.TRANSPORTEUR)
-                    .orElseThrow(() -> new ResourceNotFoundException("Profil transporteur introuvable"));
-            Transporteur carrier = transporteurRepository.findByUtilisateurId(user.getId().toString())
-                    .orElseThrow(() -> new ResourceNotFoundException("Transporteur introuvable"));
-            chauffeur = chauffeurRepository.findByUtilisateurId(user.getId().toString())
-                    .orElseGet(() -> chauffeurRepository.save(new Chauffeur(
-                            user.getId().toString(), carrier.getId().toString(), null)));
-            if (!carrier.getId().toString().equals(chauffeur.getTransporteurId())) {
-                throw new ResourceConflictException("Le profil de conduite appartient à un autre transporteur");
-            }
-        } else {
-            // Compatibilité avec les profils chauffeur déjà enregistrés.
-            Utilisateur user = utilisateurRepository.findByKeycloakSub(request.getDriverUserId())
-                    .filter(u -> u.getRole() == Utilisateur.Role.CHAUFFEUR)
-                    .orElseThrow(() -> new ResourceNotFoundException(
-                            "Profil chauffeur introuvable pour le sub Keycloak " + request.getDriverUserId()));
-            chauffeur = chauffeurRepository.findByUtilisateurId(user.getId().toString())
-                    .orElseThrow(() -> new ResourceNotFoundException(
-                            "Chauffeur introuvable pour l'utilisateur " + request.getDriverUserId()));
+        if (request.getDriverUserId() == null ||
+                !request.getDriverUserId().equals(request.getCarrierUserId())) {
+            throw new ResourceConflictException("Le chauffeur et le transporteur doivent avoir la même identité Keycloak");
+        }
+        String registeredPlate = vehiclePlateForCarrier(request.getCarrierUserId());
+        if (!registeredPlate.equals(request.getVehiclePlate())) {
+            throw new ResourceConflictException("Le véhicule ne correspond pas au transporteur de l'offre");
+        }
+        // Le verrou protège la création éventuelle du profil technique de conduite.
+        Utilisateur user = utilisateurRepository.findByKeycloakSubForUpdate(request.getCarrierUserId())
+                .filter(u -> u.getRole() == Utilisateur.Role.TRANSPORTEUR)
+                .orElseThrow(() -> new ResourceNotFoundException("Profil transporteur introuvable"));
+        Transporteur carrier = transporteurRepository.findByUtilisateurId(user.getId().toString())
+                .orElseThrow(() -> new ResourceNotFoundException("Transporteur introuvable"));
+        Chauffeur chauffeur = chauffeurRepository.findByUtilisateurId(user.getId().toString())
+                .orElseGet(() -> chauffeurRepository.save(new Chauffeur(
+                        user.getId().toString(), carrier.getId().toString(), null)));
+        if (!carrier.getId().toString().equals(chauffeur.getTransporteurId())) {
+            throw new ResourceConflictException("Le profil de conduite appartient à un autre transporteur");
         }
         Vehicule vehicule = vehiculeRepository.findByImmatriculation(request.getVehiclePlate())
                 .orElseThrow(() -> new ResourceNotFoundException(

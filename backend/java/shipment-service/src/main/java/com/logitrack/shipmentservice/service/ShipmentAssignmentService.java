@@ -76,8 +76,12 @@ public class ShipmentAssignmentService {
         if (request.getStatus() != ShipmentRequest.Status.OPEN) {
             throw new ResourceConflictException("Request is no longer open: " + request.getId());
         }
-        // Les ressources proviennent du transporteur enregistré sur l'offre.
-        String driverUserId = offer.getCarrierUserId();
+        // Le sujet du propriétaire de l'offre est aussi celui du chauffeur.
+        String carrierUserId = offer.getCarrierUserId();
+        if (carrierUserId == null || carrierUserId.isBlank()) {
+            throw new ResourceConflictException("Identité du transporteur de l'offre absente");
+        }
+        String driverUserId = carrierUserId;
 
         // Garde d'application contre la double expédition ; la contrainte d'unicité
         // en base (uq_shipment_request) est le garant final contre la concurrence.
@@ -124,7 +128,7 @@ public class ShipmentAssignmentService {
         // transaction : offre, demande et expédition reviennent à leur état antérieur.
         UUID shipmentId = shipment.getId();
         UUID reservationId = fleetReservationClient.reserve(shipmentId, driverUserId, vehiclePlate,
-                offer.getCarrierUserId(), request.getWeightKg());
+                carrierUserId, request.getWeightKg());
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCompletion(int status) {

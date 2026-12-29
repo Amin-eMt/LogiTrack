@@ -116,6 +116,11 @@ class EventOutboxIntegrationTest {
         assertThat(events.get(2).getEventType()).isEqualTo("ShipmentAssigned");
         assertThat(events.get(2).getCorrelationId()).isNotNull(); // shipmentId
         assertThat(events.get(2).getPayload()).contains("\"driverUserId\":\"carrier-outbox\"");
+        assertThat(events.get(1).getPayload()).contains("\"carrierUserId\":\"carrier-outbox\"");
+        var internal = assignments.findInternalAssignmentById(events.get(2).getCorrelationId());
+        assertThat(internal.driverUserId()).isEqualTo("carrier-outbox");
+        assertThat(internal.clientUserId()).isEqualTo("client-outbox");
+        assertThat(internal.status()).isEqualTo("ASSIGNED");
         Mockito.verify(fleet).reserve(Mockito.any(), Mockito.eq("carrier-outbox"),
                 Mockito.eq("XX-999-YY"), Mockito.eq("carrier-outbox"), Mockito.eq(50));
 

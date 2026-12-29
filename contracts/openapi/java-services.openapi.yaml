@@ -645,7 +645,8 @@ paths:
       description: >-
         Appel interne avec le compte de service Tracking. Le jeton Keycloak doit porter
         l'audience logitrack-shipment-api et le rôle de realm tracking-service.
-        driverUserId est le sub Keycloak du chauffeur. Tracking ne démarre que pour
+        driverUserId est le sub Keycloak du transporteur affecté, qui conduit son propre véhicule.
+        clientUserId identifie le client de la demande. Tracking ne démarre que pour
         une expédition ASSIGNED et le chauffeur correspondant. Une annulation ou
         réaffectation ultérieure doit invalider la session Tracking par notification ;
         le transport de cette notification reste à convenir.
@@ -807,11 +808,11 @@ components:
 
     ReservationByResourceRequest:
       type: object
-      description: Réservation par identifiants métier, contrat appelé par Shipment.
+      description: Réservation appelée par Shipment. driverUserId doit être égal à carrierUserId, le sub du propriétaire de l'offre.
       properties:
         shipmentId: { type: string, format: uuid }
         carrierUserId: { type: string, description: sub Keycloak du transporteur de l'offre persistée }
-        driverUserId: { type: string, description: sub Keycloak du chauffeur }
+        driverUserId: { type: string, description: sub Keycloak du transporteur conduisant son véhicule }
         vehiclePlate: { type: string, description: = immatriculation du véhicule }
         weightKg: { type: integer, minimum: 1, description: Poids de la demande persistée }
       required: [shipmentId, driverUserId, vehiclePlate, carrierUserId, weightKg]
@@ -888,10 +889,11 @@ components:
     InternalAssignmentDto:
       type: object
       additionalProperties: false
-      required: [shipmentId, driverUserId, status]
+      required: [shipmentId, driverUserId, status, clientUserId]
       properties:
         shipmentId: { type: string, format: uuid }
-        driverUserId: { type: string, description: sub Keycloak du chauffeur affecté }
+        driverUserId: { type: string, description: sub Keycloak du transporteur affecté qui est aussi le chauffeur }
+        clientUserId: { type: string, description: sub Keycloak du client de la demande }
         status: { type: string, enum: [ASSIGNED, IN_TRANSIT, DELIVERED, CANCELLED] }
 
     DateTime:
