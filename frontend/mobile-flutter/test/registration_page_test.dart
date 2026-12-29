@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:file_picker/file_picker.dart';
+
+import 'dart:typed_data';
+
 import 'package:mobile/registration_page.dart';
 
 void main() {
@@ -13,8 +17,16 @@ void main() {
           home: RegistrationPage(
             actor: actor,
             endpoint: 'http://localhost/api/registrations',
-            submit: (payload) async {
+            pickDocument: actor == RegistrationActor.carrier
+                ? () async => PlatformFile(
+                    name: 'permis.pdf',
+                    size: 3,
+                    bytes: Uint8List.fromList([1, 2, 3]),
+                  )
+                : null,
+            submit: (payload, document) async {
               submitted = payload;
+              return actor == RegistrationActor.carrier ? 202 : 201;
             },
           ),
         ),
@@ -33,6 +45,11 @@ void main() {
         await tester.ensureVisible(fields.at(i));
         await tester.enterText(fields.at(i), values[i]);
       }
+      if (actor == RegistrationActor.carrier) {
+        await tester.ensureVisible(find.text('Joindre permis / justificatif'));
+        await tester.tap(find.text('Joindre permis / justificatif'));
+        await tester.pumpAndSettle();
+      }
       final button = find.text('Créer mon compte');
       await tester.ensureVisible(button);
       await tester.tap(button);
@@ -49,7 +66,7 @@ void main() {
       expect(
         find.text(
           actor == RegistrationActor.carrier
-              ? 'Demande envoyée à l’administrateur'
+              ? 'En attente de validation administrateur'
               : 'Votre compte est créé.',
         ),
         findsOneWidget,
@@ -66,7 +83,7 @@ void main() {
         home: RegistrationPage(
           actor: RegistrationActor.client,
           endpoint: 'http://localhost/api/registrations',
-          submit: (_) async {
+          submit: (_, _) async {
             calls++;
             throw const RegistrationFailure(409);
           },
