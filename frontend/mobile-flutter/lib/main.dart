@@ -16,11 +16,11 @@ import 'shipment_marketplace.dart';
 
 const issuer = String.fromEnvironment(
   'KEYCLOAK_ISSUER',
-  defaultValue: 'http://10.0.2.2:8180/realms/logitrack',
+  defaultValue: 'http://localhost:8180/realms/logitrack',
 );
 const gateway = String.fromEnvironment(
   'GATEWAY_URL',
-  defaultValue: 'http://10.0.2.2:5000',
+  defaultValue: 'http://localhost:5000',
 );
 const redirectUri = 'com.logitrack.mobile:/oauth2redirect';
 
