@@ -15,13 +15,18 @@ class ShipmentMarketplace extends StatefulWidget {
     required this.subject,
     required this.isCarrier,
     required this.onOpenMission,
+    required this.onOpenTracking,
+    required this.refreshAccessToken,
   });
 
   final String gateway;
   final String accessToken;
   final String subject;
   final bool isCarrier;
-  final ValueChanged<String> onOpenMission;
+  final Future<void> Function(String shipmentId) onOpenMission;
+  final void Function(String shipmentId, String origin, String destination)
+  onOpenTracking;
+  final Future<String?> Function() refreshAccessToken;
 
   @override
   State<ShipmentMarketplace> createState() => _ShipmentMarketplaceState();
@@ -43,11 +48,21 @@ class _ShipmentMarketplaceState extends State<ShipmentMarketplace> {
   List<Map<String, dynamic>> _offers = [];
   Map<String, dynamic>? _selected;
   Map<String, dynamic>? _assignment;
+  late String _accessToken;
 
   @override
   void initState() {
     super.initState();
+    _accessToken = widget.accessToken;
     unawaited(_loadRequests());
+  }
+
+  @override
+  void didUpdateWidget(covariant ShipmentMarketplace oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.accessToken != widget.accessToken) {
+      _accessToken = widget.accessToken;
+    }
   }
 
   @override
@@ -65,6 +80,7 @@ class _ShipmentMarketplaceState extends State<ShipmentMarketplace> {
     String path, {
     String method = 'GET',
     Map<String, dynamic>? body,
+    bool retriedAfterRefresh = false,
   }) async {
     final client = HttpClient()
       ..connectionTimeout = const Duration(seconds: 10);
@@ -75,7 +91,7 @@ class _ShipmentMarketplaceState extends State<ShipmentMarketplace> {
       );
       request.headers.set(
         HttpHeaders.authorizationHeader,
-        'Bearer ${widget.accessToken}',
+        'Bearer $_accessToken',
       );
       if (body != null) {
         request.headers.contentType = ContentType.json;
@@ -88,9 +104,34 @@ class _ShipmentMarketplaceState extends State<ShipmentMarketplace> {
           .bind(response)
           .join()
           .timeout(const Duration(seconds: 20));
-      if (response.statusCode == 401) throw const _MarketplaceSessionExpired();
+      if (response.statusCode == HttpStatus.unauthorized) {
+        if (!retriedAfterRefresh) {
+          final refreshedToken = await widget.refreshAccessToken();
+          if (refreshedToken == null) {
+            throw const _MarketplaceSessionExpired();
+          }
+          _accessToken = refreshedToken;
+          return await _api(
+            path,
+            method: method,
+            body: body,
+            retriedAfterRefresh: true,
+          );
+        }
+        throw const ApiFailure(HttpStatus.unauthorized);
+      }
       if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw ApiFailure(response.statusCode);
+        final isAcceptingOffer =
+            method == 'POST' &&
+            path.startsWith('/api/shipments/offers/') &&
+            path.endsWith('/accept');
+        throw ApiFailure(
+          response.statusCode,
+          messageOverride:
+              response.statusCode == HttpStatus.conflict && isAcceptingOffer
+              ? 'Impossible d’accepter cette offre : le transporteur doit d’abord compléter son profil Fleet et enregistrer un véhicule disponible. La demande et l’offre sont restées inchangées.'
+              : null,
+        );
       }
       return text.isEmpty ? null : jsonDecode(text);
     } finally {
@@ -244,6 +285,13 @@ class _ShipmentMarketplaceState extends State<ShipmentMarketplace> {
     if (result is! Map<String, dynamic>) {
       throw const FormatException('Réponse d’affectation invalide');
     }
+    final shipmentId = result['id'] ?? result['shipmentId'];
+    if (shipmentId is! String || shipmentId.isEmpty) {
+      throw const FormatException('Identifiant d’expédition absent');
+    }
+    final request = _selected;
+    final origin = request?['origin']?.toString() ?? 'Départ';
+    final destination = request?['destination']?.toString() ?? 'Arrivée';
     if (!mounted) return;
     setState(() {
       _assignment = result;
@@ -256,6 +304,7 @@ class _ShipmentMarketplaceState extends State<ShipmentMarketplace> {
           .toList();
       _notice = 'Offre acceptée. La mission est créée.';
     });
+    widget.onOpenTracking(shipmentId, origin, destination);
   });
 
   String _statusLabel(Object? status) => switch (status) {
@@ -380,13 +429,28 @@ class _ShipmentMarketplaceState extends State<ShipmentMarketplace> {
                 ),
                 Text('Expédition : ${_value(assignment, 'id')}'),
                 Text('Véhicule : ${_value(assignment, 'vehiclePlate')}'),
-                if (widget.isCarrier)
-                  FilledButton.icon(
-                    onPressed: () =>
-                        widget.onOpenMission(_value(assignment, 'id')),
-                    icon: const Icon(Icons.route_outlined),
-                    label: const Text('Ouvrir la mission'),
-                  ),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    if (widget.isCarrier)
+                      FilledButton.icon(
+                        onPressed: () async =>
+                            widget.onOpenMission(_value(assignment, 'id')),
+                        icon: const Icon(Icons.route_outlined),
+                        label: const Text('Voir la mission'),
+                      ),
+                    OutlinedButton.icon(
+                      onPressed: () => widget.onOpenTracking(
+                        _value(assignment, 'id'),
+                        _value(request, 'origin'),
+                        _value(request, 'destination'),
+                      ),
+                      icon: const Icon(Icons.map_outlined),
+                      label: const Text('Suivre sur la carte'),
+                    ),
+                  ],
+                ),
               ],
             ],
           ),

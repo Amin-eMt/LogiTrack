@@ -13,15 +13,19 @@ import 'api_errors.dart';
 import 'mobile_ui.dart';
 import 'registration_page.dart';
 import 'shipment_marketplace.dart';
+import 'shipment_tracking_page.dart';
 
-const issuer = String.fromEnvironment(
-  'KEYCLOAK_ISSUER',
-  defaultValue: 'http://localhost:8180/realms/logitrack',
-);
-const gateway = String.fromEnvironment(
-  'GATEWAY_URL',
-  defaultValue: 'http://localhost:5000',
-);
+const _configuredIssuer = String.fromEnvironment('KEYCLOAK_ISSUER');
+const _configuredGateway = String.fromEnvironment('GATEWAY_URL');
+final _localHost = defaultTargetPlatform == TargetPlatform.android
+    ? '10.0.2.2'
+    : 'localhost';
+final issuer = _configuredIssuer.isNotEmpty
+    ? _configuredIssuer
+    : 'http://$_localHost:8180/realms/logitrack';
+final gateway = _configuredGateway.isNotEmpty
+    ? _configuredGateway
+    : 'http://$_localHost:5000';
 const redirectUri = 'com.logitrack.mobile:/oauth2redirect';
 
 class SessionExpired implements Exception {
@@ -38,24 +42,124 @@ class LogiTrackApp extends StatelessWidget {
     title: 'LogiTrack',
     debugShowCheckedModeBanner: false,
     theme: ThemeData(
-      colorScheme: ColorScheme.fromSeed(seedColor: teal, primary: teal),
       useMaterial3: true,
+      colorScheme: const ColorScheme.light(
+        primary: teal,
+        onPrimary: Colors.white,
+        secondary: mint,
+        onSecondary: navy,
+        surface: Colors.white,
+        onSurface: ink,
+        error: Color(0xffa94737),
+        onError: Colors.white,
+      ),
       scaffoldBackgroundColor: const Color(0xfff3f6f8),
+      appBarTheme: const AppBarTheme(
+        backgroundColor: navy,
+        foregroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        toolbarHeight: 72,
+        titleTextStyle: TextStyle(
+          color: Colors.white,
+          fontSize: 20,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -.2,
+        ),
+      ),
+      textTheme: const TextTheme(
+        headlineLarge: TextStyle(
+          color: ink,
+          fontSize: 30,
+          height: 1.12,
+          fontWeight: FontWeight.w800,
+          letterSpacing: -.7,
+        ),
+        headlineMedium: TextStyle(
+          color: ink,
+          fontSize: 25,
+          height: 1.15,
+          fontWeight: FontWeight.w800,
+          letterSpacing: -.4,
+        ),
+        titleLarge: TextStyle(
+          color: ink,
+          fontSize: 20,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -.2,
+        ),
+        titleMedium: TextStyle(
+          color: ink,
+          fontSize: 16,
+          fontWeight: FontWeight.w700,
+        ),
+        bodyLarge: TextStyle(color: ink, fontSize: 16, height: 1.5),
+        bodyMedium: TextStyle(color: muted, fontSize: 14, height: 1.45),
+      ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: Colors.white,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 17,
+        ),
+        labelStyle: const TextStyle(color: muted),
+        hintStyle: const TextStyle(color: Color(0xff8a9ca5)),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(14),
           borderSide: const BorderSide(color: border),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: const BorderSide(color: border),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: const BorderSide(color: teal, width: 1.5),
+        ),
+        errorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: const BorderSide(color: Color(0xffa94737)),
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          minimumSize: const Size(0, 52),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(15),
+          ),
+          textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size(0, 50),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
+          foregroundColor: teal,
+          side: const BorderSide(color: Color(0xffb8d6d2)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(15),
+          ),
+          textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
         ),
       ),
       cardTheme: CardThemeData(
         color: Colors.white,
         elevation: 0,
+        margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(20),
           side: const BorderSide(color: border),
         ),
+      ),
+      navigationBarTheme: const NavigationBarThemeData(
+        height: 76,
+        elevation: 10,
+        backgroundColor: navy,
+        indicatorColor: Color(0xff174958),
+        surfaceTintColor: Colors.transparent,
       ),
     ),
     home: const LoginPage(),
@@ -69,13 +173,52 @@ class LoginPage extends StatefulWidget {
   State<LoginPage> createState() => _LoginPageState();
 }
 
-class _LoginPageState extends State<LoginPage> {
+class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
   final _auth = const FlutterAppAuth();
   String? _accessToken;
+  String? _refreshToken;
+  DateTime? _accessTokenExpiresAt;
+  Future<String?>? _refreshInFlight;
   String? _idToken;
   SessionClaims? _claims;
   String _message = '';
   bool _busy = false;
+  Timer? _gpsTimer;
+  bool _gpsSharing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _activeShipment != null) {
+      _startGpsSharing();
+    } else if (state != AppLifecycleState.resumed) {
+      _stopGpsSharing();
+    }
+  }
+
+  void _startGpsSharing() {
+    final shipmentId = _activeShipment;
+    if (shipmentId == null || _gpsTimer != null) return;
+    _gpsSharing = true;
+    unawaited(_sendDevicePosition(automatic: true));
+    _gpsTimer = Timer.periodic(const Duration(seconds: 10), (_) {
+      if (_activeShipment == shipmentId && !_busy) {
+        unawaited(_sendDevicePosition(automatic: true));
+      }
+    });
+    if (mounted) setState(() {});
+  }
+
+  void _stopGpsSharing() {
+    _gpsTimer?.cancel();
+    _gpsTimer = null;
+    _gpsSharing = false;
+  }
 
   Future<void> _openRegistration(RegistrationActor actor) async {
     final login = await Navigator.of(context).push<bool>(
@@ -112,12 +255,16 @@ class _LoginPageState extends State<LoginPage> {
         final allowed = claims?.isClient == true || claims?.isCarrier == true;
         setState(() {
           _accessToken = allowed ? token : null;
+          _refreshToken = allowed ? result.refreshToken : null;
+          _accessTokenExpiresAt = allowed
+              ? result.accessTokenExpirationDateTime
+              : null;
           _idToken = allowed ? result.idToken : null;
           _claims = allowed ? claims : null;
           _tab = claims?.isCarrier == true ? -1 : 0;
           _message = !allowed
               ? 'Cette application est réservée aux expéditeurs et transporteurs.'
-              : 'Connexion réussie.';
+              : '';
         });
       }
     } catch (_) {
@@ -129,7 +276,54 @@ class _LoginPageState extends State<LoginPage> {
     }
   }
 
+  Future<String?> _refreshAccessToken() {
+    final inFlight = _refreshInFlight;
+    if (inFlight != null) return inFlight;
+    final refreshToken = _refreshToken;
+    if (refreshToken == null || refreshToken.isEmpty) {
+      return Future.value(null);
+    }
+    final operation = _refreshAccessTokenOnce(refreshToken);
+    _refreshInFlight = operation;
+    return operation.whenComplete(() => _refreshInFlight = null);
+  }
+
+  Future<String?> _refreshAccessTokenOnce(String refreshToken) async {
+    try {
+      final result = await _auth.token(
+        TokenRequest(
+          'logitrack-mobile',
+          redirectUri,
+          issuer: issuer,
+          refreshToken: refreshToken,
+          scopes: const ['openid', 'profile', 'email'],
+          allowInsecureConnections: kDebugMode,
+        ),
+      );
+      final token = result.accessToken;
+      final claims = token == null
+          ? null
+          : SessionClaims.fromAccessToken(token);
+      if (token == null ||
+          claims == null ||
+          (!claims.isClient && !claims.isCarrier)) {
+        return null;
+      }
+      if (!mounted) return null;
+      setState(() {
+        _accessToken = token;
+        _refreshToken = result.refreshToken ?? refreshToken;
+        _accessTokenExpiresAt = result.accessTokenExpirationDateTime;
+        _claims = claims;
+      });
+      return token;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> _logout() async {
+    _stopGpsSharing();
     setState(() => _busy = true);
     try {
       if (_idToken != null) {
@@ -149,6 +343,8 @@ class _LoginPageState extends State<LoginPage> {
       if (mounted) {
         setState(() {
           _accessToken = null;
+          _refreshToken = null;
+          _accessTokenExpiresAt = null;
           _idToken = null;
           _claims = null;
           _busy = false;
@@ -165,26 +361,43 @@ class _LoginPageState extends State<LoginPage> {
     final client = HttpClient();
     client.connectionTimeout = const Duration(seconds: 10);
     try {
-      final uri = Uri.parse('$gateway$path');
-      final request = await client.openUrl(method, uri);
-      request.headers.set(
-        HttpHeaders.authorizationHeader,
-        'Bearer $_accessToken',
-      );
-      if (body != null) {
-        request.headers.contentType = ContentType.json;
-        request.write(jsonEncode(body));
+      Future<(int, String)> send(String token) async {
+        final request = await client.openUrl(
+          method,
+          Uri.parse('$gateway$path'),
+        );
+        request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
+        if (body != null) {
+          request.headers.contentType = ContentType.json;
+          request.write(jsonEncode(body));
+        }
+        final response = await request.close().timeout(
+          const Duration(seconds: 20),
+        );
+        final content = await utf8.decoder
+            .bind(response)
+            .join()
+            .timeout(const Duration(seconds: 20));
+        return (response.statusCode, content);
       }
-      final response = await request.close().timeout(
-        const Duration(seconds: 20),
-      );
-      final content = await utf8.decoder
-          .bind(response)
-          .join()
-          .timeout(const Duration(seconds: 20));
-      if (response.statusCode == 401) throw const SessionExpired();
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw ApiFailure(response.statusCode);
+
+      var token = _accessToken;
+      if (token == null) throw const SessionExpired();
+      final expiresAt = _accessTokenExpiresAt;
+      if (expiresAt != null &&
+          !expiresAt.isAfter(DateTime.now().add(const Duration(seconds: 30)))) {
+        token = await _refreshAccessToken();
+        if (token == null) throw const SessionExpired();
+      }
+      var (status, content) = await send(token);
+      if (status == HttpStatus.unauthorized) {
+        final refreshedToken = await _refreshAccessToken();
+        if (refreshedToken == null) throw const SessionExpired();
+        (status, content) = await send(refreshedToken);
+      }
+      if (status == HttpStatus.unauthorized) throw const ApiFailure(401);
+      if (status < 200 || status >= 300) {
+        throw ApiFailure(status);
       }
       return content.isEmpty ? null : jsonDecode(content);
     } finally {
@@ -200,6 +413,7 @@ class _LoginPageState extends State<LoginPage> {
   int _tab = -1;
   String? _activeShipment;
   List<Map<String, dynamic>> _notifications = [];
+  List<Map<String, dynamic>> _assignedMissions = [];
   int _notificationPage = 0;
   int _notificationTotal = 0;
   static const _pageSize = 20;
@@ -207,6 +421,8 @@ class _LoginPageState extends State<LoginPage> {
 
   @override
   void dispose() {
+    _stopGpsSharing();
+    WidgetsBinding.instance.removeObserver(this);
     _shipment.dispose();
     _latitude.dispose();
     _longitude.dispose();
@@ -222,12 +438,16 @@ class _LoginPageState extends State<LoginPage> {
     try {
       await action();
     } on SessionExpired {
+      _stopGpsSharing();
       if (mounted) {
         setState(() {
           _accessToken = _idToken = null;
+          _refreshToken = null;
+          _accessTokenExpiresAt = null;
           _claims = null;
           _activeShipment = null;
           _notifications = [];
+          _assignedMissions = [];
           _tab = 0;
           _message = 'Session expirée. Connectez-vous à nouveau.';
         });
@@ -287,6 +507,7 @@ class _LoginPageState extends State<LoginPage> {
         });
       }
     });
+    if (_activeShipment == id) _startGpsSharing();
   }
 
   Future<void> _sendPosition() async {
@@ -316,9 +537,9 @@ class _LoginPageState extends State<LoginPage> {
     });
   }
 
-  Future<void> _sendDevicePosition() async {
+  Future<void> _sendDevicePosition({bool automatic = false}) async {
     final shipment = _activeShipment;
-    if (shipment == null) return;
+    if (shipment == null || (automatic && _busy)) return;
     await _perform(() async {
       final position = await _location.currentPosition();
       await _api(
@@ -326,7 +547,9 @@ class _LoginPageState extends State<LoginPage> {
         method: 'POST',
         body: position.toTrackingPayload(),
       );
-      if (mounted) setState(() => _message = 'Position du téléphone envoyée.');
+      if (mounted && !automatic) {
+        setState(() => _message = 'Position du téléphone envoyée.');
+      }
     });
   }
 
@@ -378,6 +601,28 @@ class _LoginPageState extends State<LoginPage> {
         _message = _notifications.isEmpty
             ? 'Aucune notification.'
             : 'Notifications actualisées.';
+      });
+    }
+  });
+
+  Future<void> _loadAssignedMissions() => _perform(() async {
+    final result = await _api('/api/notifications?page=0&size=100');
+    if (result is! Map<String, dynamic> || result['items'] is! List) {
+      throw const FormatException('Format des missions invalide');
+    }
+    if (mounted) {
+      setState(() {
+        _assignedMissions = (result['items'] as List)
+            .whereType<Map<String, dynamic>>()
+            .where(
+              (item) =>
+                  item['type'] == 'ShipmentAssigned' &&
+                  item['shipmentId'] is String,
+            )
+            .toList();
+        _message = _assignedMissions.isEmpty
+            ? 'Aucune mission ne vous a encore été attribuée.'
+            : 'Vos missions attribuées sont à jour.';
       });
     }
   });
@@ -487,7 +732,9 @@ class _LoginPageState extends State<LoginPage> {
                       ),
                       const SizedBox(height: 10),
                       OutlinedButton.icon(
-                        onPressed: _busy ? null : () => _openRegistration(RegistrationActor.client),
+                        onPressed: _busy
+                            ? null
+                            : () => _openRegistration(RegistrationActor.client),
                         icon: const Icon(Icons.person_add_alt_1_outlined),
                         label: const Text('S’inscrire'),
                       ),
@@ -553,13 +800,31 @@ class _LoginPageState extends State<LoginPage> {
                 ShipmentMarketplace(
                   gateway: gateway,
                   accessToken: _accessToken!,
+                  refreshAccessToken: _refreshAccessToken,
                   subject: _claims!.subject,
                   isCarrier: _claims!.isCarrier,
-                  onOpenMission: (shipmentId) => setState(() {
-                    _tab = 1;
-                    _shipment.text = shipmentId;
-                    _message = 'Expédition sélectionnée. Démarrez la mission quand le chauffeur est prêt.';
-                  }),
+                  onOpenMission: (shipmentId) async {
+                    setState(() {
+                      _tab = 1;
+                      _shipment.text = shipmentId;
+                      _message = '';
+                    });
+                    await _loadAssignedMissions();
+                  },
+                  onOpenTracking: (shipmentId, origin, destination) {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => ShipmentTrackingPage(
+                          gateway: gateway,
+                          accessToken: _accessToken!,
+                          refreshAccessToken: _refreshAccessToken,
+                          shipmentId: shipmentId,
+                          origin: origin,
+                          destination: destination,
+                        ),
+                      ),
+                    );
+                  },
                 ),
               ] else if (_tab == 1 && _claims?.isCarrier == true) ...[
                 Text(
@@ -571,34 +836,78 @@ class _LoginPageState extends State<LoginPage> {
                   ),
                 ),
                 const SizedBox(height: 16),
-                PortalCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (_activeShipment == null)
-                        TextField(
-                          controller: _shipment,
-                          decoration: const InputDecoration(
-                            labelText: 'Identifiant de l’expédition',
-                            border: OutlineInputBorder(),
+                if (_activeShipment == null && _assignedMissions.isEmpty) ...[
+                  PortalCard(
+                    child: const Text(
+                      'Aucune mission attribuée pour le moment. Après acceptation de votre offre par un client, la mission apparaîtra ici.',
+                      style: TextStyle(color: muted, height: 1.45),
+                    ),
+                  ),
+                ],
+                for (final mission in _assignedMissions)
+                  if (mission['shipmentId'] != _activeShipment)
+                    PortalCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const Text(
+                            'Nouvelle mission attribuée',
+                            style: TextStyle(
+                              color: ink,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          const Text(
+                            'Votre offre a été acceptée par le client.',
+                          ),
+                          const SizedBox(height: 12),
+                          FilledButton.icon(
+                            onPressed: _busy
+                                ? null
+                                : () {
+                                    _shipment.text =
+                                        mission['shipmentId'] as String;
+                                    _startMission();
+                                  },
+                            icon: const Icon(Icons.play_arrow_rounded),
+                            label: const Text('Démarrer la mission'),
+                          ),
+                        ],
+                      ),
+                    ),
+                if (_activeShipment == null)
+                  OutlinedButton.icon(
+                    onPressed: _busy ? null : _loadAssignedMissions,
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Actualiser mes missions'),
+                  ),
+                if (_activeShipment != null)
+                  PortalCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const Text('Mission démarrée'),
+                        Text(
+                          _gpsSharing
+                              ? 'Partage GPS actif · actualisation toutes les 10 secondes'
+                              : 'Partage GPS suspendu',
+                          style: TextStyle(
+                            color: _gpsSharing ? teal : muted,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
-                      const SizedBox(height: 12),
-                      if (_activeShipment == null)
-                        FilledButton(
-                          onPressed: _busy ? null : _startMission,
-                          child: const Text('Démarrer la mission'),
-                        ),
-                      if (_activeShipment != null) ...[
-                        Text('Mission active · $_activeShipment'),
                         OutlinedButton(
                           onPressed: _busy
                               ? null
-                              : () => setState(() {
-                                  _activeShipment = null;
-                                  _shipment.clear();
-                                  _message = '';
-                                }),
+                              : () {
+                                  _stopGpsSharing();
+                                  setState(() {
+                                    _activeShipment = null;
+                                    _shipment.clear();
+                                    _message = '';
+                                  });
+                                },
                           child: const Text('Quitter cet affichage'),
                         ),
                         const SizedBox(height: 24),
@@ -607,12 +916,12 @@ class _LoginPageState extends State<LoginPage> {
                           style: Theme.of(context).textTheme.titleLarge,
                         ),
                         const Text(
-                          'La position est envoyée uniquement lorsque vous appuyez sur le bouton.',
+                          'Le GPS est partagé automatiquement tant que la mission est ouverte au premier plan.',
                         ),
                         FilledButton.icon(
                           onPressed: _busy ? null : _sendDevicePosition,
                           icon: const Icon(Icons.my_location),
-                          label: const Text('Envoyer ma position'),
+                          label: const Text('Envoyer ma position maintenant'),
                         ),
                         ExpansionTile(
                           title: const Text(
@@ -655,7 +964,7 @@ class _LoginPageState extends State<LoginPage> {
                         ),
                         const SizedBox(height: 8),
                         const Text(
-                          'Le signalement est réservé au chauffeur affecté à cette mission active.',
+                          'Le signalement est réservé au transporteur affecté à cette mission active.',
                         ),
                         const SizedBox(height: 12),
                         DropdownButtonFormField<String>(
@@ -710,9 +1019,8 @@ class _LoginPageState extends State<LoginPage> {
                           label: const Text('Envoyer le signalement'),
                         ),
                       ],
-                    ],
+                    ),
                   ),
-                ),
               ] else ...[
                 Text(
                   'Notifications',
@@ -734,6 +1042,26 @@ class _LoginPageState extends State<LoginPage> {
                             style: Theme.of(context).textTheme.titleMedium,
                           ),
                           Text('${item['body'] ?? ''}'),
+                          if (item['type'] == 'TransportStarted' &&
+                              item['shipmentId'] is String)
+                            FilledButton.tonalIcon(
+                              onPressed: () {
+                                Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => ShipmentTrackingPage(
+                                      gateway: gateway,
+                                      accessToken: _accessToken!,
+                                      refreshAccessToken: _refreshAccessToken,
+                                      shipmentId: item['shipmentId'] as String,
+                                      origin: 'Départ',
+                                      destination: 'Arrivée',
+                                    ),
+                                  ),
+                                );
+                              },
+                              icon: const Icon(Icons.map_outlined),
+                              label: const Text('Suivre sur la carte'),
+                            ),
                           if (item['readAt'] == null && item['id'] is String)
                             TextButton(
                               onPressed: _busy
@@ -811,6 +1139,7 @@ class _LoginPageState extends State<LoginPage> {
                 _message = '';
               });
               if (_tab == 2) _loadNotifications();
+              if (_claims!.isCarrier && _tab == 1) _loadAssignedMissions();
             },
             destinations: _claims!.isCarrier
                 ? const [

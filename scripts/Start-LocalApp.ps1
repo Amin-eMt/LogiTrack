@@ -130,6 +130,9 @@ try {
     $tracking.ASPNETCORE_URLS = 'http://localhost:5095'
     $tracking.Shipment__ClientId = $trackingClient.Shipment__ClientId
     $tracking.Shipment__ClientSecret = $trackingClient.Shipment__ClientSecret
+    $tracking.RabbitMq__Host = 'localhost'
+    $tracking.RabbitMq__Username = $rabbit.RABBITMQ_USERNAME
+    $tracking.RabbitMq__Password = $rabbit.RABBITMQ_PASSWORD
     Start-Api 'tracking' (Get-Command dotnet).Source `
         @((Join-Path $root 'backend/dotnet/tracking-delivery-service/bin/Debug/net10.0/TrackingDeliveryService.dll')) `
         $tracking 'http://localhost:5095/health'
@@ -147,6 +150,10 @@ try {
 
     $gateway = $dotnetCommon.Clone()
     $gateway.ASPNETCORE_URLS = 'http://localhost:5000'
+    # The local launcher runs Java services as host processes, so Docker DNS
+    # names from appsettings.json are not resolvable by this gateway instance.
+    $gateway.ReverseProxy__Clusters__identity_fleet__Destinations__service__Address = 'http://localhost:8081/'
+    $gateway.ReverseProxy__Clusters__shipment__Destinations__service__Address = 'http://localhost:8082/'
     Start-Api 'gateway' (Get-Command dotnet).Source `
         @((Join-Path $root 'backend/dotnet/gateway/bin/Debug/net10.0/Gateway.dll')) `
         $gateway 'http://localhost:5000/health'
