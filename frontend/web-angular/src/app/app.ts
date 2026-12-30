@@ -2,13 +2,14 @@ import { Component, inject, signal } from '@angular/core';
 
 import { Accounts } from './accounts';
 import { AdminDashboard } from './admin-dashboard';
+import { CarrierReviews } from './carrier-reviews';
 import { AuthService } from './auth.service';
 
-type AdminSection = 'home' | 'accounts';
+type AdminSection = 'home' | 'accounts' | 'reviews';
 
 @Component({
   selector: 'app-root',
-  imports: [Accounts, AdminDashboard],
+  imports: [Accounts, AdminDashboard, CarrierReviews],
   templateUrl: './app.html',
   styleUrl: './app.css',
 })

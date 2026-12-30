@@ -244,6 +244,7 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
           redirectUri,
           issuer: issuer,
           scopes: const ['openid', 'profile', 'email'],
+          promptValues: const ['login'],
           allowInsecureConnections: kDebugMode,
         ),
       );
@@ -267,7 +268,11 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
               : '';
         });
       }
-    } catch (_) {
+    } catch (error) {
+      debugPrint('OIDC login failed: ${error.runtimeType}');
+      if (error is PlatformException) {
+        debugPrint('OIDC platform error code: ${error.code}');
+      }
       if (mounted) {
         setState(() => _message = 'Connexion annulée ou impossible.');
       }

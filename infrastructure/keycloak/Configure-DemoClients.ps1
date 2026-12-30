@@ -1,6 +1,7 @@
 param(
     [string]$KeycloakUrl = 'http://localhost:8180',
-    [string]$Realm = 'logitrack'
+    [string]$Realm = 'logitrack',
+    [string]$AdminUsername = 'admin'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -18,7 +19,7 @@ function Get-AdminHeaders {
         $response = Invoke-RestMethod -Method Post -Uri "$KeycloakUrl/realms/master/protocol/openid-connect/token" -Body @{
             grant_type = 'password'
             client_id = 'admin-cli'
-            username = 'admin'
+            username = $AdminUsername
             password = $adminPassword
         }
         $script:adminToken = $response.access_token
