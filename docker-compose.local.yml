@@ -17,14 +17,14 @@ services:
     image: quay.io/keycloak/keycloak:24.0
     command: start-dev --import-realm
     environment:
-      KC_HOSTNAME_URL: http://localhost:8080
+      KC_HOSTNAME_URL: http://localhost:8180
       KC_HEALTH_ENABLED: "true"
       KC_DB: dev-file
       DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD:?Run prepare-demo-env.sh}
       DEMO_SHIPMENT_SECRET: ${DEMO_SHIPMENT_SECRET:?Run prepare-demo-env.sh}
       DEMO_TRACKING_SECRET: ${DEMO_TRACKING_SECRET:?Run prepare-demo-env.sh}
     ports:
-      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:8180:8080"
     volumes:
       - ./keycloak/realm-export.json:/opt/keycloak/data/import/logitrack-realm.json:ro
     healthcheck:
@@ -45,8 +45,6 @@ services:
       POSTGRES_DB: logitrack
       POSTGRES_USER: logitrack
       POSTGRES_PASSWORD: logitrack
-    ports:
-      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./scripts/init-schemas.sql:/docker-entrypoint-initdb.d/init-schemas.sql
@@ -68,9 +66,6 @@ services:
       RABBITMQ_DEFAULT_PASS: local-demo-only
       RABBITMQ_DEFAULT_VHOST: /
       RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS: '-rabbitmq_management load_definitions "/etc/rabbitmq/definitions.json"'
-    ports:
-      - "127.0.0.1:5672:5672"    # AMQP
-      - "127.0.0.1:15672:15672"  # Management UI
     volumes:
       - rabbitmq-data:/var/lib/rabbitmq
       # Topologie et compte local sans rôle administrateur, limité à la publication.
@@ -113,7 +108,7 @@ services:
       SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-shipment-demo}
       SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-local-demo-only}
       # Keycloak / OAuth2
-      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: ${KEYCLOAK_ISSUER_URI:-http://localhost:8080/realms/logitrack}
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: ${KEYCLOAK_ISSUER_URI:-http://localhost:8180/realms/logitrack}
       SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: ${KEYCLOAK_JWK_SET_URI:-http://keycloak:8080/realms/logitrack/protocol/openid-connect/certs}
       SECURITY_OAUTH2_ENABLED: ${KEYCLOAK_ENABLED:-true}
       SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_AUDIENCES: logitrack-fleet-api
@@ -127,7 +122,7 @@ services:
       LOGITRACK_FLEET_RESERVATION_ENABLED: "true"
       LOGITRACK_FLEET_RESERVATION_BASE_URL: "http://identity-fleet-service:8081"
     ports:
-      - "127.0.0.1:8081:8081"
+      - "127.0.0.1:18081:8081"
     depends_on:
       keycloak:
         condition: service_healthy
@@ -167,7 +162,7 @@ services:
       SPRING_RABBITMQ_PORT: ${RABBITMQ_PORT:-5672}
       SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-shipment-demo}
       SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-local-demo-only}
-      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: ${KEYCLOAK_ISSUER_URI:-http://localhost:8080/realms/logitrack}
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: ${KEYCLOAK_ISSUER_URI:-http://localhost:8180/realms/logitrack}
       SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: ${KEYCLOAK_JWK_SET_URI:-http://keycloak:8080/realms/logitrack/protocol/openid-connect/certs}
       SECURITY_OAUTH2_ENABLED: ${KEYCLOAK_ENABLED:-true}
       SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_AUDIENCES: logitrack-shipment-api
@@ -183,7 +178,7 @@ services:
       LOGITRACK_FLEET_RESERVATION_ENABLED: "true"
       LOGITRACK_FLEET_RESERVATION_BASE_URL: "http://identity-fleet-service:8081"
     ports:
-      - "127.0.0.1:8082:8082"
+      - "127.0.0.1:18082:8082"
     depends_on:
       keycloak:
         condition: service_healthy
