@@ -35,8 +35,8 @@ export class AuthService {
       issuer,
       clientId: 'logitrack-web',
       responseType: 'code',
-      redirectUri: 'http://localhost:4200/auth/callback',
-      postLogoutRedirectUri: 'http://localhost:4200/',
+      redirectUri: `${window.location.origin}/auth/callback`,
+      postLogoutRedirectUri: `${window.location.origin}/`,
       scope: 'openid profile email',
       requireHttps: false, // Local development only.
       showDebugInformation: false,

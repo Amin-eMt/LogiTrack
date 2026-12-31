@@ -9,7 +9,7 @@ public sealed class ShipmentAssignedNotificationHandler(InMemoryNotificationStor
     {
         if (string.IsNullOrWhiteSpace(eventType))
             throw new InvalidDataException("Notification event requires x-logitrack.event-type header.");
-        if (!string.Equals(eventType, "ShipmentAssigned", StringComparison.Ordinal))
+        if (eventType is not ("ShipmentAssigned" or "TransportStarted"))
             return false;
 
         if (!Guid.TryParse(eventId, out var parsedEventId) || parsedEventId == Guid.Empty)
@@ -19,17 +19,34 @@ public sealed class ShipmentAssignedNotificationHandler(InMemoryNotificationStor
         var payload = document.RootElement;
         if (payload.ValueKind != JsonValueKind.Object ||
             !payload.TryGetProperty("shipmentId", out var shipmentIdValue) ||
-            !Guid.TryParse(shipmentIdValue.GetString(), out var shipmentId) || shipmentId == Guid.Empty ||
-            !payload.TryGetProperty("driverUserId", out var driverUserIdValue) ||
-            driverUserIdValue.ValueKind != JsonValueKind.String ||
-            string.IsNullOrWhiteSpace(driverUserIdValue.GetString()) ||
-            !payload.TryGetProperty("status", out var statusValue) ||
-            statusValue.ValueKind != JsonValueKind.String ||
-            statusValue.GetString() != "ASSIGNED")
-            throw new InvalidDataException("ShipmentAssigned requires shipmentId, driverUserId and status ASSIGNED.");
+            !Guid.TryParse(shipmentIdValue.GetString(), out var shipmentId) || shipmentId == Guid.Empty)
+            throw new InvalidDataException($"{eventType} requires a valid shipmentId.");
 
-        store.Add(driverUserIdValue.GetString()!, "ShipmentAssigned", "Mission affectée",
-            "Une nouvelle mission vous a été affectée.", parsedEventId);
+        if (eventType == "ShipmentAssigned")
+        {
+            if (!TryReadString(payload, "driverUserId", out var driverUserId) ||
+                !TryReadString(payload, "status", out var status) || status != "ASSIGNED")
+                throw new InvalidDataException("ShipmentAssigned requires driverUserId and status ASSIGNED.");
+
+            store.Add(driverUserId, "ShipmentAssigned", "Mission affectée",
+                "Une nouvelle mission vous a été affectée.", parsedEventId, shipmentId);
+            return true;
+        }
+
+        if (!TryReadString(payload, "clientUserId", out var clientUserId))
+            throw new InvalidDataException("TransportStarted requires clientUserId.");
+        store.Add(clientUserId, "TransportStarted", "Transport démarré",
+            "Le transporteur a démarré la mission. Vous pouvez suivre son trajet sur la carte.",
+            parsedEventId, shipmentId);
         return true;
+    }
+
+    private static bool TryReadString(JsonElement payload, string name, out string value)
+    {
+        value = string.Empty;
+        if (!payload.TryGetProperty(name, out var property) || property.ValueKind != JsonValueKind.String)
+            return false;
+        value = property.GetString() ?? string.Empty;
+        return !string.IsNullOrWhiteSpace(value);
     }
 }

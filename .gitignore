@@ -16,6 +16,7 @@ backend/java/identity-fleet-service/startup.err
 target/
 .gradle/
 build/
+/data/
 
 # .NET / Visual Studio
 bin/

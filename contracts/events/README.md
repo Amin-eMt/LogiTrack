@@ -122,6 +122,7 @@ recommandé pour filtrer par type sans multiplier les queues de routing).
   "shipmentId": "5c3b…",
   "startedAt": "2026-12-18T08:15:00Z",
   "driverUserId": "kc-carrier-1",
+  "clientUserId": "kc-client-1",
   "vehiclePlate": "AA-456-ZZ",
   "originGps": { "lat": 35.7595, "lon": -5.8340 }
 }

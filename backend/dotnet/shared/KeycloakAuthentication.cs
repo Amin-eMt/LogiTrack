@@ -23,6 +23,9 @@ public static class KeycloakAuthentication
         var audience = builder.Configuration["Keycloak:Audience"];
         if (string.IsNullOrWhiteSpace(audience))
             throw new InvalidOperationException("Keycloak:Audience must be configured.");
+        var validIssuers = builder.Configuration
+            .GetSection("Keycloak:ValidIssuers")
+            .Get<string[]>();
 
         builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             .AddJwtBearer(options =>
@@ -32,6 +35,8 @@ public static class KeycloakAuthentication
                 options.RequireHttpsMetadata = authorityUri.Scheme == Uri.UriSchemeHttps;
                 options.MapInboundClaims = false;
                 options.IncludeErrorDetails = false;
+                if (validIssuers is { Length: > 0 })
+                    options.TokenValidationParameters.ValidIssuers = validIssuers;
                 options.TokenValidationParameters.RoleClaimType = ClaimTypes.Role;
                 options.Events = new JwtBearerEvents
                 {

@@ -10,7 +10,8 @@ public sealed record NotificationRecord(
     string Body,
     DateTimeOffset CreatedAt,
     DateTimeOffset? ReadAt = null,
-    Guid? SourceEventId = null);
+    Guid? SourceEventId = null,
+    Guid? ShipmentId = null);
 
 public sealed record NotificationPage(
     IReadOnlyList<NotificationRecord> Items, int Page, int Size, int TotalItems);
@@ -22,7 +23,7 @@ public sealed class InMemoryNotificationStore(TimeProvider clock)
     private readonly object eventGate = new();
 
     public NotificationRecord Add(string recipientUserId, string type, string title, string body,
-        Guid? sourceEventId = null)
+        Guid? sourceEventId = null, Guid? shipmentId = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(recipientUserId);
         ArgumentException.ThrowIfNullOrWhiteSpace(type);
@@ -43,7 +44,7 @@ public sealed class InMemoryNotificationStore(TimeProvider clock)
         NotificationRecord Create()
         {
             var entry = new NotificationRecord(Guid.NewGuid(), recipientUserId, type, title, body,
-                clock.GetUtcNow(), SourceEventId: sourceEventId);
+                clock.GetUtcNow(), SourceEventId: sourceEventId, ShipmentId: shipmentId);
             notifications[entry.Id] = entry;
             return entry;
         }

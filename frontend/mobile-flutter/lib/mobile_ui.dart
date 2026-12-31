@@ -12,16 +12,16 @@ class BrandMark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    width: 42,
-    height: 42,
+    width: 46,
+    height: 46,
     alignment: Alignment.center,
     decoration: BoxDecoration(
       color: mint,
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(14),
     ),
     child: const Text(
       'LT',
-      style: TextStyle(color: navy, fontSize: 21, fontWeight: FontWeight.w800),
+      style: TextStyle(color: navy, fontSize: 22, fontWeight: FontWeight.w800),
     ),
   );
 }
@@ -31,9 +31,9 @@ class PortalHero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(22),
+    padding: const EdgeInsets.all(24),
     decoration: BoxDecoration(
-      borderRadius: BorderRadius.circular(20),
+      borderRadius: BorderRadius.circular(24),
       gradient: const LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
@@ -199,8 +199,15 @@ class PortalCard extends StatelessWidget {
     padding: const EdgeInsets.all(20),
     decoration: BoxDecoration(
       color: Colors.white,
-      border: Border.all(color: border),
-      borderRadius: BorderRadius.circular(16),
+      border: Border.all(color: const Color(0xffe0e8eb)),
+      borderRadius: BorderRadius.circular(20),
+      boxShadow: const [
+        BoxShadow(
+          color: Color(0x080c2635),
+          blurRadius: 18,
+          offset: Offset(0, 6),
+        ),
+      ],
     ),
     child: child,
   );
@@ -226,23 +233,25 @@ class PortalFeature extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Material(
     color: Colors.white,
+    elevation: 1,
+    shadowColor: const Color(0x100c2635),
     shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(16),
-      side: const BorderSide(color: border),
+      borderRadius: BorderRadius.circular(20),
+      side: const BorderSide(color: Color(0xffe0e8eb)),
     ),
     child: InkWell(
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(20),
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(18),
         child: Row(
           children: [
             Container(
-              width: 42,
-              height: 42,
+              width: 46,
+              height: 46,
               decoration: BoxDecoration(
                 color: background,
-                borderRadius: BorderRadius.circular(11),
+                borderRadius: BorderRadius.circular(14),
               ),
               child: Icon(icon, color: color),
             ),

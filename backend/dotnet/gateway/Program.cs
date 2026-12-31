@@ -5,6 +5,9 @@ using System.Text.Json;
 var builder = WebApplication.CreateBuilder(args);
 builder.AddKeycloakAuthentication();
 var authority = builder.Configuration["Keycloak:Authority"]!;
+var validIssuers = builder.Configuration
+    .GetSection("Keycloak:ValidIssuers")
+    .Get<string[]>();
 var internalAudience = builder.Configuration["Keycloak:InternalShipmentAudience"];
 if (string.IsNullOrWhiteSpace(internalAudience))
     throw new InvalidOperationException("Keycloak:InternalShipmentAudience must be configured.");
@@ -18,6 +21,8 @@ builder.Services.AddAuthentication().AddJwtBearer("shipment-audience", options =
     options.RequireHttpsMetadata = new Uri(authority).Scheme == Uri.UriSchemeHttps;
     options.MapInboundClaims = false;
     options.IncludeErrorDetails = false;
+    if (validIssuers is { Length: > 0 })
+        options.TokenValidationParameters.ValidIssuers = validIssuers;
 });
 builder.Services.AddAuthentication().AddJwtBearer("fleet-audience", options =>
 {
@@ -26,6 +31,8 @@ builder.Services.AddAuthentication().AddJwtBearer("fleet-audience", options =>
     options.RequireHttpsMetadata = new Uri(authority).Scheme == Uri.UriSchemeHttps;
     options.MapInboundClaims = false;
     options.IncludeErrorDetails = false;
+    if (validIssuers is { Length: > 0 })
+        options.TokenValidationParameters.ValidIssuers = validIssuers;
 });
 builder.Services.AddAuthorization(options =>
 {
@@ -82,7 +89,9 @@ builder.Services.AddAuthorization(options =>
 if (builder.Environment.IsDevelopment())
 {
     builder.Services.AddCors(options => options.AddPolicy("local-web", policy =>
-        policy.WithOrigins("http://localhost:4200").AllowAnyHeader().AllowAnyMethod()));
+        policy.WithOrigins("http://localhost:4200", "http://localhost:4201", "http://localhost:5173")
+            .AllowAnyHeader()
+            .AllowAnyMethod()));
 }
 builder.Services.AddReverseProxy()
     .LoadFromConfig(builder.Configuration.GetSection("ReverseProxy"));

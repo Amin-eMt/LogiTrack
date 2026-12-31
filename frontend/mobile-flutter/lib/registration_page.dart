@@ -246,9 +246,23 @@ class _RegistrationPageState extends State<RegistrationPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      backgroundColor: navy,
-      foregroundColor: Colors.white,
-      title: const Text('LogiTrack'),
+      title: const Row(
+        children: [
+          BrandMark(),
+          SizedBox(width: 12),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('LogiTrack'),
+              Text(
+                'Créer un compte',
+                style: TextStyle(fontSize: 12, color: Color(0xff9cb5c2)),
+              ),
+            ],
+          ),
+        ],
+      ),
     ),
     body: SafeArea(
       child: Center(
