@@ -24,7 +24,9 @@ final _localHost = defaultTargetPlatform == TargetPlatform.android
     : 'localhost';
 final issuer = _configuredIssuer.isNotEmpty
     ? _configuredIssuer
-    : 'http://$_localHost:8180/realms/logitrack';
+    // Keycloak and the Java APIs use this canonical issuer. The Android
+    // emulator reaches the host Keycloak through `adb reverse tcp:8180 tcp:8180`.
+    : 'http://localhost:8180/realms/logitrack';
 final gateway = _configuredGateway.isNotEmpty
     ? _configuredGateway
     : 'http://$_localHost:5000';
