@@ -10,12 +10,39 @@ Depuis la racine du dépôt, copier `infrastructure/keycloak/.env.example` vers 
 Copy-Item infrastructure/keycloak/.env.example infrastructure/keycloak/.env
 ```
 
-Ne pas recopier cette commande si le fichier local existe déjà. Après avoir renseigné les mots de passe, démarrer les services.
+Ne pas recopier cette commande si le fichier local existe déjà. Pour utiliser
+Keycloak avec Fleet et Shipment dans Docker, lancer le script de démarrage
+depuis la racine du dépôt. Il crée le réseau partagé, configure les clients
+Keycloak et transmet à Shipment son secret local ignoré par Git.
 
 ```powershell
+./scripts/Start-LocalDockerJava.ps1
+```
+
+Pour lancer aussi Gateway, Tracking et Notification .NET sur le PC, compiler
+d'abord la solution puis utiliser le mode Docker Java du lanceur. Il relie
+Notification au même RabbitMQ que Shipment via le port local `5673`.
+
+```powershell
+dotnet build backend/dotnet/LogiTrack.DotNet.slnx
+./scripts/Start-LocalApp.ps1 -DockerJava
+```
+
+`./scripts/Start-LocalApp.ps1 -Stop` arrête les API .NET lancées par ce
+script ; les conteneurs Docker restent actifs. Les données métier Java sont
+en H2 local et disparaissent si les conteneurs Fleet ou Shipment sont recréés.
+
+Pour démarrer Keycloak seul, créer d'abord le réseau partagé et utiliser la
+commande Compose suivante.
+
+```powershell
+docker network create logitrack_logitrack-network
 docker compose --env-file infrastructure/keycloak/.env up -d
 docker compose --env-file infrastructure/keycloak/.env ps
 ```
+
+Si le réseau existe déjà, `docker network create` affiche une erreur sans
+modifier les conteneurs ; passer directement à `docker compose`.
 
 La console d’administration est disponible sur http://localhost:8180 avec l’utilisateur `admin` et le mot de passe `KEYCLOAK_ADMIN_PASSWORD` du fichier local. Le document OIDC du realm est disponible sur http://localhost:8180/realms/logitrack/.well-known/openid-configuration.
 

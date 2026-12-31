@@ -1,4 +1,4 @@
-param([switch]$Stop)
+param([switch]$Stop, [switch]$DockerJava)
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -18,7 +18,7 @@ if ($Stop) {
         }
     }
     Remove-Item -LiteralPath $stateFile
-    Write-Output 'Keycloak et RabbitMQ restent démarrés dans Docker.'
+    Write-Output 'Les services Docker restent démarrés.'
     return
 }
 
@@ -80,12 +80,16 @@ function Start-Api([string]$name, [string]$file, [string[]]$arguments,
 }
 
 try {
-    foreach ($path in @(
+    if ($DockerJava) {
+        & (Join-Path $PSScriptRoot 'Start-LocalDockerJava.ps1')
+    }
+    $requiredFiles = @(
         'infrastructure/keycloak/.env',
         'infrastructure/keycloak/java-services.local.json',
-        'infrastructure/keycloak/tracking-service.local.json',
-        'infrastructure/rabbitmq/.env'
-    )) {
+        'infrastructure/keycloak/tracking-service.local.json'
+    )
+    if (-not $DockerJava) { $requiredFiles += 'infrastructure/rabbitmq/.env' }
+    foreach ($path in $requiredFiles) {
         if (-not (Test-Path -LiteralPath (Join-Path $root $path))) {
             throw "Configuration locale absente : $path"
         }
@@ -93,10 +97,15 @@ try {
     $issuer = 'http://localhost:8180/realms/logitrack'
     $discovery = Invoke-RestMethod -Uri "$issuer/.well-known/openid-configuration" -TimeoutSec 10
     if ($discovery.issuer -ne $issuer) { throw 'Keycloak logitrack est indisponible.' }
-    $rabbit = Read-EnvFile (Join-Path $root 'infrastructure/rabbitmq/.env')
+    $rabbit = if ($DockerJava) {
+        @{ RABBITMQ_USERNAME = 'shipment-demo'; RABBITMQ_PASSWORD = 'local-demo-only' }
+    } else {
+        Read-EnvFile (Join-Path $root 'infrastructure/rabbitmq/.env')
+    }
     $javaClients = Get-Content -LiteralPath (Join-Path $root 'infrastructure/keycloak/java-services.local.json') -Raw | ConvertFrom-Json
     $trackingClient = Get-Content -LiteralPath (Join-Path $root 'infrastructure/keycloak/tracking-service.local.json') -Raw | ConvertFrom-Json
 
+    if (-not $DockerJava) {
     $javaCommon = @{
         SPRING_PROFILES_ACTIVE = 'local,integration'
         # Services validate the canonical issuer returned by Keycloak discovery.
@@ -126,6 +135,7 @@ try {
     Start-Api 'shipment' (Get-Command java).Source `
         @('-jar', (Join-Path $root 'backend/java/shipment-service/target/shipment-service-0.0.1-SNAPSHOT.jar')) `
         $shipment 'http://localhost:8082/actuator/health'
+    }
 
     $dotnetCommon = @{
         ASPNETCORE_ENVIRONMENT = 'Development'
@@ -134,7 +144,9 @@ try {
     $tracking.ASPNETCORE_URLS = 'http://localhost:5095'
     $tracking.Shipment__ClientId = $trackingClient.Shipment__ClientId
     $tracking.Shipment__ClientSecret = $trackingClient.Shipment__ClientSecret
+    if ($DockerJava) { $tracking.Shipment__BaseUrl = 'http://localhost:18082' }
     $tracking.RabbitMq__Host = 'localhost'
+    if ($DockerJava) { $tracking.RabbitMq__Port = '5673' }
     $tracking.RabbitMq__Username = $rabbit.RABBITMQ_USERNAME
     $tracking.RabbitMq__Password = $rabbit.RABBITMQ_PASSWORD
     Start-Api 'tracking' (Get-Command dotnet).Source `
@@ -145,7 +157,9 @@ try {
     $notification.ASPNETCORE_URLS = 'http://localhost:5246'
     $notification.RabbitMq__Enabled = 'true'
     $notification.RabbitMq__Host = 'localhost'
-    $notification.RabbitMq__Username = $rabbit.RABBITMQ_USERNAME
+    if ($DockerJava) { $notification.RabbitMq__Port = '5673' }
+    $notification.RabbitMq__Username =
+        if ($DockerJava) { 'notification-demo' } else { $rabbit.RABBITMQ_USERNAME }
     $notification.RabbitMq__Password = $rabbit.RABBITMQ_PASSWORD
     $notification.RabbitMq__Queue = 'notification.events'
     Start-Api 'notification' (Get-Command dotnet).Source `
@@ -154,10 +168,11 @@ try {
 
     $gateway = $dotnetCommon.Clone()
     $gateway.ASPNETCORE_URLS = 'http://localhost:5000'
-    # The local launcher runs Java services as host processes, so Docker DNS
-    # names from appsettings.json are not resolvable by this gateway instance.
-    $gateway.ReverseProxy__Clusters__identity_fleet__Destinations__service__Address = 'http://localhost:8081/'
-    $gateway.ReverseProxy__Clusters__shipment__Destinations__service__Address = 'http://localhost:8082/'
+    # The host gateway cannot resolve Java's Docker DNS names.
+    $gateway['ReverseProxy__Clusters__identity-fleet__Destinations__service__Address'] =
+        if ($DockerJava) { 'http://localhost:18081/' } else { 'http://localhost:8081/' }
+    $gateway.ReverseProxy__Clusters__shipment__Destinations__service__Address =
+        if ($DockerJava) { 'http://localhost:18082/' } else { 'http://localhost:8082/' }
     Start-Api 'gateway' (Get-Command dotnet).Source `
         @((Join-Path $root 'backend/dotnet/gateway/bin/Debug/net10.0/Gateway.dll')) `
         $gateway 'http://localhost:5000/health'

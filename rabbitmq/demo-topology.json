@@ -54,6 +54,11 @@
       "password": "local-demo-only",
       "tags": "",
       "name": "shipment-demo"
+    },
+    {
+      "password": "local-demo-only",
+      "tags": "",
+      "name": "notification-demo"
     }
   ],
   "permissions": [
@@ -63,6 +68,13 @@
       "vhost": "/",
       "configure": "^$",
       "write": "^logitrack\\.events$"
+    },
+    {
+      "user": "notification-demo",
+      "read": "^notification\\.events$",
+      "vhost": "/",
+      "configure": "^$",
+      "write": "^$"
     }
   ]
 }

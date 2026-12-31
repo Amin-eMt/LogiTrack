@@ -1,5 +1,6 @@
 # LogiTrack — Stack locale pour développement et démo
-# Usage : docker-compose -f docker-compose.local.yml up -d
+# Lancer scripts/Start-LocalDockerJava.ps1 pour préparer le réseau partagé,
+# Keycloak et les secrets des clients de service avant Fleet et Shipment.
 #
 # Profils :
 #   - local (défaut) : H2 en mémoire, pas d'infra externe requise
@@ -10,32 +11,6 @@
 
 
 services:
-  # ============================================================
-  # KEYCLOAK — Identity Provider (OIDC)
-  # ============================================================
-  keycloak:
-    image: quay.io/keycloak/keycloak:24.0
-    command: start-dev --import-realm
-    environment:
-      KC_HOSTNAME_URL: http://localhost:8180
-      KC_HEALTH_ENABLED: "true"
-      KC_DB: dev-file
-      DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD:?Run prepare-demo-env.sh}
-      DEMO_SHIPMENT_SECRET: ${DEMO_SHIPMENT_SECRET:?Run prepare-demo-env.sh}
-      DEMO_TRACKING_SECRET: ${DEMO_TRACKING_SECRET:?Run prepare-demo-env.sh}
-    ports:
-      - "127.0.0.1:8180:8080"
-    volumes:
-      - ./keycloak/realm-export.json:/opt/keycloak/data/import/logitrack-realm.json:ro
-    healthcheck:
-      test: ["CMD", "bash", "-ec", "exec 3<>/dev/tcp/127.0.0.1/8080; printf 'GET /health/ready HTTP/1.0\r\nHost: localhost\r\n\r\n' >&3; grep -q '200 OK' <&3"]
-      start_period: 180s
-      interval: 10s
-      timeout: 5s
-      retries: 10
-    networks:
-      - logitrack-network
-
   # ============================================================
   # POSTGRESQL + POSTGIS — Base de données partagée
   # ============================================================
@@ -70,6 +45,9 @@ services:
       - rabbitmq-data:/var/lib/rabbitmq
       # Topologie et compte local sans rôle administrateur, limité à la publication.
       - ./rabbitmq/demo-topology.json:/etc/rabbitmq/definitions.json:ro
+    ports:
+      # 5672 peut déjà être utilisé par le broker du développement hors Docker.
+      - "127.0.0.1:5673:5672"
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "check_running"]
       interval: 10s
@@ -111,7 +89,7 @@ services:
       SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: ${KEYCLOAK_ISSUER_URI:-http://localhost:8180/realms/logitrack}
       SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: ${KEYCLOAK_JWK_SET_URI:-http://keycloak:8080/realms/logitrack/protocol/openid-connect/certs}
       SECURITY_OAUTH2_ENABLED: ${KEYCLOAK_ENABLED:-true}
-      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_AUDIENCES: logitrack-fleet-api
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_AUDIENCES: logitrack-identity-fleet-api
       # Server
       SERVER_PORT: ${SERVER_PORT:-8081}
       # Event publisher (outbox → RabbitMQ)
@@ -124,8 +102,6 @@ services:
     ports:
       - "127.0.0.1:18081:8081"
     depends_on:
-      keycloak:
-        condition: service_healthy
       postgres:
         condition: service_healthy
       rabbitmq:
@@ -180,8 +156,6 @@ services:
     ports:
       - "127.0.0.1:18082:8082"
     depends_on:
-      keycloak:
-        condition: service_healthy
       postgres:
         condition: service_healthy
       rabbitmq:

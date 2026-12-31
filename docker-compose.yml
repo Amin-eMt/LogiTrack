@@ -32,7 +32,15 @@ services:
     depends_on:
       keycloak-db:
         condition: service_healthy
+    networks:
+      - default
+      - logitrack-network
     mem_limit: 1g
+
+networks:
+  logitrack-network:
+    external: true
+    name: logitrack_logitrack-network
 
 volumes:
   keycloak-db-data:
