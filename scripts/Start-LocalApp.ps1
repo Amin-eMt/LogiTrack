@@ -99,8 +99,11 @@ try {
 
     $javaCommon = @{
         SPRING_PROFILES_ACTIVE = 'local,integration'
+        # Services validate the canonical issuer returned by Keycloak discovery.
+        # The Android emulator uses 10.0.2.2 only as a network alias; it is not the JWT issuer.
         KEYCLOAK_ISSUER_URI = $issuer
         KEYCLOAK_JWK_SET_URI = "$issuer/protocol/openid-connect/certs"
+        KEYCLOAK_TOKEN_URL = "$issuer/protocol/openid-connect/token"
     }
     $fleet = $javaCommon.Clone()
     $fleet.KEYCLOAK_AUDIENCE = 'logitrack-identity-fleet-api'
@@ -113,6 +116,7 @@ try {
     $shipment.FLEET_RESERVATION_BASE_URL = 'http://localhost:8081'
     $shipment.FLEET_SERVICE_CLIENT_ID = $javaClients.ShipmentServiceClientId
     $shipment.FLEET_SERVICE_CLIENT_SECRET = $javaClients.ShipmentServiceClientSecret
+    $shipment.LOGITRACK_FLEET_RESERVATION_SERVICE_AUTH_TOKEN_URL = "$issuer/protocol/openid-connect/token"
     $shipment.LOGITRACK_FLEET_OAUTH2_TOKEN_URI = "$issuer/protocol/openid-connect/token"
     $shipment.LOGITRACK_FLEET_OAUTH2_CLIENT_ID = $javaClients.ShipmentServiceClientId
     $shipment.LOGITRACK_FLEET_OAUTH2_CLIENT_SECRET = $javaClients.ShipmentServiceClientSecret

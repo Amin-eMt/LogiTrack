@@ -14,6 +14,7 @@ class ShipmentTrackingPage extends StatefulWidget {
     required this.gateway,
     required this.accessToken,
     required this.refreshAccessToken,
+    required this.onSessionExpired,
     required this.shipmentId,
     required this.origin,
     required this.destination,
@@ -22,6 +23,7 @@ class ShipmentTrackingPage extends StatefulWidget {
   final String gateway;
   final String accessToken;
   final Future<String?> Function() refreshAccessToken;
+  final VoidCallback onSessionExpired;
   final String shipmentId;
   final String origin;
   final String destination;
@@ -116,8 +118,11 @@ class _ShipmentTrackingPageState extends State<ShipmentTrackingPage> {
         return;
       }
       if (status == HttpStatus.unauthorized) {
+        widget.onSessionExpired();
         setState(
-          () => _error = refreshFailed ? 'Session expirée. Reconnectez-vous.' : 'Le service refuse le jeton après renouvellement. Vérifiez les audiences Keycloak/YARP.',
+          () => _error = refreshFailed
+              ? 'Session expirée. Reconnectez-vous.'
+              : 'Session refusée. Reconnectez-vous.',
         );
         return;
       }

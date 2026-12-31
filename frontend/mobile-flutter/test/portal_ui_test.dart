@@ -4,14 +4,16 @@ import 'package:mobile/main.dart';
 import 'package:mobile/mobile_ui.dart';
 
 void main() {
-  testWidgets('portal login displays the brand and connection action', (
+  testWidgets('portal login offers separate shipper and carrier entries', (
     tester,
   ) async {
     await tester.pumpWidget(const LogiTrackApp());
     expect(find.text('LogiTrack'), findsOneWidget);
     expect(find.text('APERÇU DU TRAJET'), findsOneWidget);
-    await tester.ensureVisible(find.text('Se connecter'));
-    expect(find.text('Se connecter'), findsOneWidget);
+    await tester.ensureVisible(find.text('Continuer comme expéditeur'));
+    expect(find.text('Continuer comme expéditeur'), findsOneWidget);
+    expect(find.text('Continuer comme transporteur'), findsOneWidget);
+    expect(find.text('S’inscrire'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

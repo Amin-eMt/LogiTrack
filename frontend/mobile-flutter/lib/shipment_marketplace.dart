@@ -14,6 +14,7 @@ class ShipmentMarketplace extends StatefulWidget {
     required this.accessToken,
     required this.subject,
     required this.isCarrier,
+    required this.onSessionExpired,
     required this.onOpenMission,
     required this.onOpenTracking,
     required this.refreshAccessToken,
@@ -23,6 +24,7 @@ class ShipmentMarketplace extends StatefulWidget {
   final String accessToken;
   final String subject;
   final bool isCarrier;
+  final VoidCallback onSessionExpired;
   final Future<void> Function(String shipmentId) onOpenMission;
   final void Function(String shipmentId, String origin, String destination)
   onOpenTracking;
@@ -118,7 +120,7 @@ class _ShipmentMarketplaceState extends State<ShipmentMarketplace> {
             retriedAfterRefresh: true,
           );
         }
-        throw const ApiFailure(HttpStatus.unauthorized);
+        throw const _MarketplaceSessionExpired();
       }
       if (response.statusCode < 200 || response.statusCode >= 300) {
         final isAcceptingOffer =
@@ -149,8 +151,9 @@ class _ShipmentMarketplaceState extends State<ShipmentMarketplace> {
     try {
       await action();
     } on _MarketplaceSessionExpired {
+      widget.onSessionExpired();
       if (mounted) {
-        setState(() => _error = 'Session expirée. Reconnectez-vous.');
+        setState(() => _error = 'Session refusée. Reconnectez-vous.');
       }
     } on ApiFailure catch (error) {
       if (mounted) setState(() => _error = error.message);

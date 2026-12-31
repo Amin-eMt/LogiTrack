@@ -62,6 +62,35 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/Utilisateur' }
         '400': { $ref: '#/components/responses/ValidationError' }
+  /api/utilisateurs/me:
+    get:
+      tags: [Utilisateurs]
+      operationId: getMyProfile
+      summary: Retourne le profil associé au subject du jeton courant
+      responses:
+        '200':
+          description: Profil personnel (et véhicule pour un transporteur)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MyProfile' }
+        '401': { description: Jeton absent ou invalide }
+        '403': { description: Rôle LogiTrack requis }
+    put:
+      tags: [Utilisateurs]
+      operationId: updateMyProfile
+      summary: Modifie uniquement le profil de l’utilisateur authentifié
+      description: Le transporteur peut modifier son véhicule uniquement hors réservation active. L’e-mail et le rôle ne sont pas modifiables par cette opération.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MyProfileUpdate' }
+      responses:
+        '200': { description: Profil mis à jour }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { description: Jeton absent ou invalide }
+        '403': { description: Modification non autorisée pour le rôle }
+        '409': { description: Véhicule déjà réservé ou profil Fleet à compléter }
   /api/utilisateurs/{id}:
     get:
       tags: [Utilisateurs]
@@ -624,6 +653,29 @@ components:
         createdAt: { $ref: '#/components/schemas/DateTime' }
         updatedAt: { $ref: '#/components/schemas/DateTime' }
       required: [keycloakSub, email, role]
+
+    MyProfile:
+      type: object
+      properties:
+        subject: { type: string }
+        email: { type: string, format: email, readOnly: true }
+        prenom: { type: string }
+        nom: { type: string }
+        role: { $ref: '#/components/schemas/Role' }
+        carrierId: { type: string, nullable: true }
+        vehicleId: { type: string, nullable: true }
+        immatriculation: { type: string, nullable: true }
+        capaciteKg: { type: integer, nullable: true }
+      required: [subject, email, prenom, nom, role]
+
+    MyProfileUpdate:
+      type: object
+      properties:
+        prenom: { type: string, maxLength: 100 }
+        nom: { type: string, maxLength: 100 }
+        immatriculation: { type: string, maxLength: 20, description: Requis avec capaciteKg pour un transporteur }
+        capaciteKg: { type: integer, minimum: 1, description: Requis avec immatriculation pour un transporteur }
+      required: [prenom, nom]
 
     Transporteur:
       type: object
