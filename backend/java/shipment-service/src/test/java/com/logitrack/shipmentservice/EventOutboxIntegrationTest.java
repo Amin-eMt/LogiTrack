@@ -74,7 +74,7 @@ class EventOutboxIntegrationTest {
     }
 
     @Test
-    void createRequestThenAcceptOfferWritesThreeEventsToOutbox() {
+    void createRequestThenAcceptOfferWritesFourEventsToOutbox() {
         // Arrange: mock Fleet to return a reservationId
         Mockito.when(fleet.vehiclePlateForCarrier(Mockito.anyString())).thenReturn("XX-999-YY");
         Mockito.when(fleet.vehicleDetailsForCarrier(Mockito.anyString()))
@@ -104,7 +104,7 @@ class EventOutboxIntegrationTest {
         acceptance.setOfferId(createdOffer.getId().toString());
         assignments.acceptOffer(acceptance);
 
-        // Verify 3 events in outbox: ShipmentRequestCreated, OfferAccepted, ShipmentAssigned
+        // Verify 4 events in outbox: request, offer, acceptance, assignment.
         List<EventOutbox> events = outboxRepository.findByPublishedFalseOrderByCreatedAtAsc();
         assertThat(events).hasSize(4);
 
@@ -119,6 +119,11 @@ class EventOutboxIntegrationTest {
         assertThat(events.get(3).getEventType()).isEqualTo("ShipmentAssigned");
         assertThat(events.get(3).getCorrelationId()).isNotNull(); // shipmentId
         assertThat(events.get(3).getPayload()).contains("\"driverUserId\":\"carrier-outbox\"");
+        assertThat(events.get(2).getPayload()).contains("\"carrierUserId\":\"carrier-outbox\"");
+        var internal = assignments.findInternalAssignmentById(events.get(3).getCorrelationId());
+        assertThat(internal.driverUserId()).isEqualTo("carrier-outbox");
+        assertThat(internal.clientUserId()).isEqualTo("client-outbox");
+        assertThat(internal.status()).isEqualTo("ASSIGNED");
         Mockito.verify(fleet).reserve(Mockito.any(), Mockito.eq("carrier-outbox"),
                 Mockito.eq("XX-999-YY"), Mockito.eq("carrier-outbox"), Mockito.eq(50));
 

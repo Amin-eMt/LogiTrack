@@ -13,8 +13,6 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.time.LocalDateTime;
 import java.util.HashMap;
@@ -37,7 +35,6 @@ public class GlobalExceptionHandler {
     public ResponseEntity<Map<String, Object>> registrationUnavailable(RegistrationUnavailableException ex) {
         return build(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage());
     }
-
 
     @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<Map<String, Object>> forbidden(AccessDeniedException ex) {
@@ -77,7 +74,6 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, Object>> internal(Exception ex) {
         log.error("Unhandled Identity & Fleet request failure", ex);
-
         return build(HttpStatus.INTERNAL_SERVER_ERROR, "Erreur interne inattendue");
     }
 

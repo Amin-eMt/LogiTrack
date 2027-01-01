@@ -87,6 +87,7 @@ recommandé pour filtrer par type sans multiplier les queues de routing).
 ```
 
 ### 3.3 `ShipmentAssigned`
+- **Identité** : le transporteur de l'offre conduit son propre véhicule. `driverUserId` contient son sub Keycloak, identique au `carrierUserId` de `OfferAccepted`. Tracking et Notification utilisent ce même sujet.
 - **Quand** : l'expédition a une affectation (chauffeur + véhicule) **et** la réservation flotte est posée.
   C'est LE signal pour que Tracking démarre une mission.
 - **Corélation** : l'id de l'expédition.
@@ -98,7 +99,7 @@ recommandé pour filtrer par type sans multiplier les queues de routing).
   "shipmentId": "5c3b…",
   "shipmentRequestId": "2f0e…",
   "acceptedOfferId": "9a11…",
-  "driverUserId": "kc-driver-1",
+  "driverUserId": "kc-carrier-1",
   "vehiclePlate": "AA-456-ZZ",
   "status": "ASSIGNED",
   "reservationId": "7d0f…"
@@ -120,7 +121,7 @@ recommandé pour filtrer par type sans multiplier les queues de routing).
 {
   "shipmentId": "5c3b…",
   "startedAt": "2026-12-18T08:15:00Z",
-  "driverUserId": "kc-driver-1",
+  "driverUserId": "kc-carrier-1",
   "clientUserId": "kc-client-1",
   "vehiclePlate": "AA-456-ZZ",
   "originGps": { "lat": 35.7595, "lon": -5.8340 }
@@ -140,7 +141,7 @@ recommandé pour filtrer par type sans multiplier les queues de routing).
   "type": "BREAKDOWN",           // BREAKDOWN | DELAY | DAMAGED_GOODS | ACCIDENT | OTHER
   "description": "Panne moteur sur A3, dépanneuse en route",
   "reportedAt": "2026-12-18T10:30:00Z",
-  "reportedByDriverUserId": "kc-driver-1",
+  "reportedByDriverUserId": "kc-carrier-1",
   "gpsPosition": { "lat": 34.0209, "lon": -6.8416 },
   "severity": "HIGH"             // LOW | MEDIUM | HIGH | CRITICAL
 }
@@ -157,7 +158,7 @@ recommandé pour filtrer par type sans multiplier les queues de routing).
   "shipmentId": "5c3b…",
   "deliveryProofId": "d3f4…",
   "confirmedAt": "2026-12-18T14:45:00Z",
-  "confirmedByDriverUserId": "kc-driver-1"
+  "confirmedByDriverUserId": "kc-carrier-1"
 }
 ```
 

@@ -62,7 +62,6 @@ builder.Services.AddAuthorization(options =>
                     roles.EnumerateArray().Any(role => role.ValueKind == JsonValueKind.String &&
                         (string.Equals(role.GetString(), "admin", StringComparison.OrdinalIgnoreCase) ||
                          string.Equals(role.GetString(), "administrateur", StringComparison.OrdinalIgnoreCase)));
-
             }
             catch (JsonException) { return false; }
         });

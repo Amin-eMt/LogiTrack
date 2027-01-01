@@ -42,7 +42,7 @@ public class OfferService {
                 .orElseThrow(() -> new ResourceNotFoundException("Shipment request not found: " + dto.getRequestId()));
 
         if (request.getStatus() != ShipmentRequest.Status.OPEN) {
-            throw new ResourceConflictException("Cette demande n’accepte plus de propositions.");
+            throw new ResourceConflictException("Cette demande n'accepte plus de propositions.");
         }
         // Refuse a proposal before it becomes visible to a client if its carrier
         // has not registered exactly one available vehicle in Fleet.
