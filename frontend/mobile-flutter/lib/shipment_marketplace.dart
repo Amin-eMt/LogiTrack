@@ -5,7 +5,10 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import 'api_errors.dart';
+import 'location_picker.dart';
 import 'mobile_ui.dart';
+
+import 'package:latlong2/latlong.dart';
 
 class ShipmentMarketplace extends StatefulWidget {
   const ShipmentMarketplace({
@@ -14,6 +17,7 @@ class ShipmentMarketplace extends StatefulWidget {
     required this.accessToken,
     required this.subject,
     required this.isCarrier,
+    required this.onSessionExpired,
     required this.onOpenMission,
     required this.onOpenTracking,
     required this.refreshAccessToken,
@@ -23,8 +27,17 @@ class ShipmentMarketplace extends StatefulWidget {
   final String accessToken;
   final String subject;
   final bool isCarrier;
+  final VoidCallback onSessionExpired;
   final Future<void> Function(String shipmentId) onOpenMission;
-  final void Function(String shipmentId, String origin, String destination)
+  final void Function(
+    String shipmentId,
+    String origin,
+    String destination,
+    double? originLatitude,
+    double? originLongitude,
+    double? destinationLatitude,
+    double? destinationLongitude,
+  )
   onOpenTracking;
   final Future<String?> Function() refreshAccessToken;
 
@@ -40,6 +53,8 @@ class _ShipmentMarketplaceState extends State<ShipmentMarketplace> {
   final _weight = TextEditingController();
   final _price = TextEditingController();
   final _days = TextEditingController();
+  LatLng? _originPoint;
+  LatLng? _destinationPoint;
   bool _busy = false;
   bool _creating = false;
   String? _error;
@@ -49,6 +64,46 @@ class _ShipmentMarketplaceState extends State<ShipmentMarketplace> {
   Map<String, dynamic>? _selected;
   Map<String, dynamic>? _assignment;
   late String _accessToken;
+
+  Widget _placeButton(
+    BuildContext context,
+    TextEditingController controller,
+    bool isOrigin,
+  ) => Padding(
+    padding: const EdgeInsets.only(bottom: 10),
+    child: OutlinedButton.icon(
+      onPressed: _busy
+          ? null
+          : () async {
+              final picked = await showLocationPicker(
+                context,
+                title: isOrigin
+                    ? 'Choisir le départ'
+                    : 'Choisir la destination',
+                initialLabel: controller.text.isEmpty ? null : controller.text,
+                initialPoint: isOrigin ? _originPoint : _destinationPoint,
+              );
+              if (picked != null && mounted) {
+                setState(() {
+                  controller.text = picked.label;
+                  if (isOrigin) {
+                    _originPoint = picked.point;
+                  } else {
+                    _destinationPoint = picked.point;
+                  }
+                });
+              }
+            },
+      icon: Icon(isOrigin ? Icons.trip_origin : Icons.place_outlined),
+      label: Text(
+        controller.text.isEmpty
+            ? (isOrigin
+                  ? 'Choisir le départ sur la carte'
+                  : 'Choisir la destination sur la carte')
+            : controller.text,
+      ),
+    ),
+  );
 
   @override
   void initState() {
@@ -118,19 +173,42 @@ class _ShipmentMarketplaceState extends State<ShipmentMarketplace> {
             retriedAfterRefresh: true,
           );
         }
-        throw const ApiFailure(HttpStatus.unauthorized);
+        throw const _MarketplaceSessionExpired();
       }
       if (response.statusCode < 200 || response.statusCode >= 300) {
         final isAcceptingOffer =
             method == 'POST' &&
             path.startsWith('/api/shipments/offers/') &&
             path.endsWith('/accept');
+        String? conflictMessage;
+        if (response.statusCode == HttpStatus.conflict && isAcceptingOffer) {
+          try {
+            final payload = jsonDecode(text);
+            final message = payload is Map<String, dynamic>
+                ? payload['message'] as String?
+                : null;
+            if (message?.contains('véhicule disponible') == true ||
+                message?.contains('véhicule Fleet') == true) {
+              conflictMessage =
+                  'Cette offre ne peut pas être attribuée : le transporteur doit finaliser son profil Fleet et enregistrer un véhicule disponible. Demandez-lui de republier son offre après cette étape.';
+            } else if (message?.contains('capacité') == true) {
+              conflictMessage =
+                  'Le véhicule proposé ne peut pas transporter le poids indiqué. L’offre est restée en attente; choisissez une autre proposition.';
+            } else if (message?.contains('réservé') == true) {
+              conflictMessage =
+                  'Le véhicule ou le transporteur est déjà affecté à une autre mission. Actualisez les offres ou choisissez un autre transporteur.';
+            }
+          } on FormatException {
+            // Keep the standard conflict message when the server body is not JSON.
+          }
+        }
         throw ApiFailure(
           response.statusCode,
           messageOverride:
-              response.statusCode == HttpStatus.conflict && isAcceptingOffer
-              ? 'Impossible d’accepter cette offre : le transporteur doit d’abord compléter son profil Fleet et enregistrer un véhicule disponible. La demande et l’offre sont restées inchangées.'
-              : null,
+              conflictMessage ??
+              (response.statusCode == HttpStatus.conflict && isAcceptingOffer
+                  ? 'Impossible d’accepter cette offre dans l’état actuel. Actualisez les offres puis réessayez.'
+                  : null),
         );
       }
       return text.isEmpty ? null : jsonDecode(text);
@@ -149,8 +227,9 @@ class _ShipmentMarketplaceState extends State<ShipmentMarketplace> {
     try {
       await action();
     } on _MarketplaceSessionExpired {
+      widget.onSessionExpired();
       if (mounted) {
-        setState(() => _error = 'Session expirée. Reconnectez-vous.');
+        setState(() => _error = 'Session refusée. Reconnectez-vous.');
       }
     } on ApiFailure catch (error) {
       if (mounted) setState(() => _error = error.message);
@@ -228,6 +307,10 @@ class _ShipmentMarketplaceState extends State<ShipmentMarketplace> {
           'clientUserId': widget.subject,
           'origin': _origin.text.trim(),
           'destination': _destination.text.trim(),
+          'originLatitude': _originPoint?.latitude,
+          'originLongitude': _originPoint?.longitude,
+          'destinationLatitude': _destinationPoint?.latitude,
+          'destinationLongitude': _destinationPoint?.longitude,
           'goodsDescription': _goods.text.trim(),
           'weightKg': int.parse(_weight.text.trim()),
         },
@@ -237,6 +320,8 @@ class _ShipmentMarketplaceState extends State<ShipmentMarketplace> {
       }
       _origin.clear();
       _destination.clear();
+      _originPoint = null;
+      _destinationPoint = null;
       _goods.clear();
       _weight.clear();
       if (!mounted) return;
@@ -304,7 +389,15 @@ class _ShipmentMarketplaceState extends State<ShipmentMarketplace> {
           .toList();
       _notice = 'Offre acceptée. La mission est créée.';
     });
-    widget.onOpenTracking(shipmentId, origin, destination);
+    widget.onOpenTracking(
+      shipmentId,
+      origin,
+      destination,
+      (request?['originLatitude'] as num?)?.toDouble(),
+      (request?['originLongitude'] as num?)?.toDouble(),
+      (request?['destinationLatitude'] as num?)?.toDouble(),
+      (request?['destinationLongitude'] as num?)?.toDouble(),
+    );
   });
 
   String _statusLabel(Object? status) => switch (status) {
@@ -445,6 +538,10 @@ class _ShipmentMarketplaceState extends State<ShipmentMarketplace> {
                         _value(assignment, 'id'),
                         _value(request, 'origin'),
                         _value(request, 'destination'),
+                        (request['originLatitude'] as num?)?.toDouble(),
+                        (request['originLongitude'] as num?)?.toDouble(),
+                        (request['destinationLatitude'] as num?)?.toDouble(),
+                        (request['destinationLongitude'] as num?)?.toDouble(),
                       ),
                       icon: const Icon(Icons.map_outlined),
                       label: const Text('Suivre sur la carte'),
@@ -582,11 +679,8 @@ class _ShipmentMarketplaceState extends State<ShipmentMarketplace> {
                   ),
                 ),
                 const SizedBox(height: 12),
-                _textField(_origin, 'Départ · ville, quartier ou adresse'),
-                _textField(
-                  _destination,
-                  'Destination · ville, quartier ou adresse',
-                ),
+                _placeButton(context, _origin, true),
+                _placeButton(context, _destination, false),
                 _textField(_goods, 'Marchandise', maxLines: 2),
                 _textField(
                   _weight,
@@ -616,6 +710,8 @@ class _ShipmentMarketplaceState extends State<ShipmentMarketplace> {
                   ? null
                   : () => setState(() {
                       _creating = true;
+                      _originPoint = null;
+                      _destinationPoint = null;
                       _error = null;
                       _notice = null;
                     }),

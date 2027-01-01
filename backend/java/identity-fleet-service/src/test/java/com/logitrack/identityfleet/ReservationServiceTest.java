@@ -255,6 +255,7 @@ class ReservationServiceTest {
                 .isInstanceOf(ResourceConflictException.class);
         Vehicule vehicle = vehiculeService.create(new Vehicule(carrierId, "SINGLE-01", "Renault", "T", 1000));
         assertThat(reservationService.vehiclePlateForCarrier(user.getKeycloakSub())).isEqualTo("SINGLE-01");
+        assertThat(reservationService.vehicleForCarrier(user.getKeycloakSub()).capacityKg()).isEqualTo(1000);
         assertThatThrownBy(() -> vehiculeService.create(new Vehicule(carrierId, "SINGLE-02", "Renault", "T", 1000)))
                 .isInstanceOf(ResourceConflictException.class);
         vehiculeService.updateDisponible(vehicle.getId(), false);

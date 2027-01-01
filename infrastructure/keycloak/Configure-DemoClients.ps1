@@ -133,6 +133,7 @@ Ensure-Composite 'chauffeur' $driver
 
 $shipmentApi = Ensure-Client 'logitrack-shipment-api' $true $false
 $fleetApi = Ensure-Client 'logitrack-identity-fleet-api' $true $false
+$dotnetApi = Ensure-Client 'logitrack-dotnet-api' $true $false
 $trackingClient = Ensure-Client 'logitrack-tracking-service' $false $true
 $shipmentClient = Ensure-Client 'shipment-service' $false $true
 $fleetClient = Ensure-Client 'identity-fleet-service' $false $true
@@ -145,6 +146,7 @@ foreach ($publicClientId in 'logitrack-web','logitrack-mobile') {
     $publicClient = $publicClients |
         Where-Object { $_.clientId -eq $publicClientId } | Select-Object -First 1
     if (-not $publicClient) { throw "Public client $publicClientId is missing." }
+    Ensure-AudienceMapper $publicClient 'dotnet-audience' $dotnetApi.clientId
     Ensure-AudienceMapper $publicClient 'shipment-audience' $shipmentApi.clientId
     Ensure-AudienceMapper $publicClient 'fleet-audience' $fleetApi.clientId
 }

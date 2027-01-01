@@ -23,6 +23,7 @@ services:
       KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?Set KEYCLOAK_DB_PASSWORD in infrastructure/keycloak/.env}
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?Set KEYCLOAK_ADMIN_PASSWORD in infrastructure/keycloak/.env}
+      KC_HOSTNAME: http://localhost:8180
     ports:
       - "127.0.0.1:8180:8080"
     volumes:
@@ -31,7 +32,15 @@ services:
     depends_on:
       keycloak-db:
         condition: service_healthy
+    networks:
+      - default
+      - logitrack-network
     mem_limit: 1g
+
+networks:
+  logitrack-network:
+    external: true
+    name: logitrack_logitrack-network
 
 volumes:
   keycloak-db-data:

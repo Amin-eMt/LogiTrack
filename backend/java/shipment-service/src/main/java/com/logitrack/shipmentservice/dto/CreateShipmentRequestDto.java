@@ -15,6 +15,11 @@ public class CreateShipmentRequestDto {
     @NotBlank
     private String destination;
 
+    private Double originLatitude;
+    private Double originLongitude;
+    private Double destinationLatitude;
+    private Double destinationLongitude;
+
     @NotBlank
     private String goodsDescription;
 
@@ -45,6 +50,15 @@ public class CreateShipmentRequestDto {
     public void setDestination(String destination) {
         this.destination = destination;
     }
+
+    public Double getOriginLatitude() { return originLatitude; }
+    public void setOriginLatitude(Double value) { this.originLatitude = value; }
+    public Double getOriginLongitude() { return originLongitude; }
+    public void setOriginLongitude(Double value) { this.originLongitude = value; }
+    public Double getDestinationLatitude() { return destinationLatitude; }
+    public void setDestinationLatitude(Double value) { this.destinationLatitude = value; }
+    public Double getDestinationLongitude() { return destinationLongitude; }
+    public void setDestinationLongitude(Double value) { this.destinationLongitude = value; }
 
     public String getGoodsDescription() {
         return goodsDescription;

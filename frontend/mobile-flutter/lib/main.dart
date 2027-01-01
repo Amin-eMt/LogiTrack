@@ -10,7 +10,9 @@ import 'package:flutter_appauth/flutter_appauth.dart';
 import 'device_location.dart';
 import 'session_claims.dart';
 import 'api_errors.dart';
+import 'carrier_fleet_setup.dart';
 import 'mobile_ui.dart';
+import 'my_profile_page.dart';
 import 'registration_page.dart';
 import 'shipment_marketplace.dart';
 import 'shipment_tracking_page.dart';
@@ -22,7 +24,9 @@ final _localHost = defaultTargetPlatform == TargetPlatform.android
     : 'localhost';
 final issuer = _configuredIssuer.isNotEmpty
     ? _configuredIssuer
-    : 'http://$_localHost:8180/realms/logitrack';
+    // Keycloak and the Java APIs use this canonical issuer. The Android
+    // emulator reaches the host Keycloak through `adb reverse tcp:8180 tcp:8180`.
+    : 'http://localhost:8180/realms/logitrack';
 final gateway = _configuredGateway.isNotEmpty
     ? _configuredGateway
     : 'http://$_localHost:5000';
@@ -181,6 +185,7 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
   Future<String?>? _refreshInFlight;
   String? _idToken;
   SessionClaims? _claims;
+  bool? _carrierFleetReady;
   String _message = '';
   bool _busy = false;
   Timer? _gpsTimer;
@@ -229,10 +234,10 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
         ),
       ),
     );
-    if (mounted && login == true) await _login();
+    if (mounted && login == true) await _login(actor);
   }
 
-  Future<void> _login() async {
+  Future<void> _login(RegistrationActor expectedActor) async {
     setState(() {
       _busy = true;
       _message = '';
@@ -253,20 +258,31 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
         final claims = token == null
             ? null
             : SessionClaims.fromAccessToken(token);
+        final hasExpectedRole = expectedActor == RegistrationActor.client
+            ? claims?.isClient == true
+            : claims?.isCarrier == true;
         final allowed = claims?.isClient == true || claims?.isCarrier == true;
         setState(() {
-          _accessToken = allowed ? token : null;
-          _refreshToken = allowed ? result.refreshToken : null;
-          _accessTokenExpiresAt = allowed
+          _accessToken = hasExpectedRole ? token : null;
+          _refreshToken = hasExpectedRole ? result.refreshToken : null;
+          _accessTokenExpiresAt = hasExpectedRole
               ? result.accessTokenExpirationDateTime
               : null;
-          _idToken = allowed ? result.idToken : null;
-          _claims = allowed ? claims : null;
-          _tab = claims?.isCarrier == true ? -1 : 0;
+          _idToken = hasExpectedRole ? result.idToken : null;
+          _claims = hasExpectedRole ? claims : null;
+          _carrierFleetReady = hasExpectedRole && claims?.isCarrier == true
+              ? null
+              : true;
+          _tab = hasExpectedRole && claims?.isCarrier == true ? -1 : 0;
           _message = !allowed
               ? 'Cette application est réservée aux expéditeurs et transporteurs.'
+              : !hasExpectedRole
+              ? 'Ce compte est un ${claims?.isCarrier == true ? 'transporteur' : 'expéditeur'}. Choisissez l’espace correspondant.'
               : '';
         });
+        if (hasExpectedRole && claims?.isCarrier == true) {
+          await _checkCarrierFleet();
+        }
       }
     } catch (error) {
       debugPrint('OIDC login failed: ${error.runtimeType}');
@@ -279,6 +295,54 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Future<void> _checkCarrierFleet() async {
+    try {
+      final profile = await _api('/api/transporteurs/onboarding');
+      final ready =
+          profile is Map<String, dynamic> &&
+          profile['vehicleId'] is String &&
+          (profile['vehicleId'] as String).isNotEmpty;
+      if (mounted) setState(() => _carrierFleetReady = ready);
+    } on ApiFailure catch (error) {
+      if (mounted) {
+        if (error.status == HttpStatus.notFound) {
+          setState(() => _carrierFleetReady = false);
+        } else {
+          setState(() {
+            _carrierFleetReady = null;
+            _message =
+                'Vérification Fleet impossible (HTTP ${error.status}). Réessayez.';
+          });
+        }
+      }
+    } on SessionExpired {
+      _expireSession();
+    } on SocketException {
+      if (mounted) {
+        setState(() {
+          _carrierFleetReady = null;
+          _message = 'Connexion au service Fleet impossible. Vérifiez que les services sont démarrés.';
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _carrierFleetReady = null;
+          _message = 'Vérification du profil Fleet impossible. Réessayez.';
+        });
+      }
+    }
+  }
+
+  void _carrierFleetCompleted() {
+    if (!mounted) return;
+    setState(() {
+      _carrierFleetReady = true;
+      _message = 'Véhicule enregistré. Vous pouvez maintenant proposer et recevoir des missions.';
+      _tab = -1;
+    });
   }
 
   Future<String?> _refreshAccessToken() {
@@ -352,6 +416,7 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
           _accessTokenExpiresAt = null;
           _idToken = null;
           _claims = null;
+          _carrierFleetReady = null;
           _busy = false;
         });
       }
@@ -400,7 +465,7 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
         if (refreshedToken == null) throw const SessionExpired();
         (status, content) = await send(refreshedToken);
       }
-      if (status == HttpStatus.unauthorized) throw const ApiFailure(401);
+      if (status == HttpStatus.unauthorized) throw const SessionExpired();
       if (status < 200 || status >= 300) {
         throw ApiFailure(status);
       }
@@ -443,20 +508,7 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
     try {
       await action();
     } on SessionExpired {
-      _stopGpsSharing();
-      if (mounted) {
-        setState(() {
-          _accessToken = _idToken = null;
-          _refreshToken = null;
-          _accessTokenExpiresAt = null;
-          _claims = null;
-          _activeShipment = null;
-          _notifications = [];
-          _assignedMissions = [];
-          _tab = 0;
-          _message = 'Session expirée. Connectez-vous à nouveau.';
-        });
-      }
+      _expireSession();
     } on PlatformException catch (error) {
       if (mounted) {
         setState(
@@ -491,6 +543,22 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  void _expireSession() {
+    _stopGpsSharing();
+    if (!mounted) return;
+    setState(() {
+      _accessToken = _idToken = null;
+      _refreshToken = null;
+      _accessTokenExpiresAt = null;
+      _claims = null;
+      _activeShipment = null;
+      _notifications = [];
+      _assignedMissions = [];
+      _tab = 0;
+      _message = 'Session refusée. Reconnectez-vous à votre espace.';
+    });
   }
 
   Future<void> _startMission() async {
@@ -724,16 +792,26 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Text(
-                        'Le transport, en toute confiance.',
+                        'Connectez-vous à votre espace.',
                         style: Theme.of(context).textTheme.headlineMedium,
                       ),
                       const Text(
-                        'Publiez une demande, trouvez un transporteur et suivez chaque étape de votre livraison depuis votre téléphone.',
+                        'Choisissez votre profil. Votre compte sera vérifié avant l’ouverture des fonctionnalités correspondantes.',
                       ),
                       const SizedBox(height: 20),
                       FilledButton(
-                        onPressed: _busy ? null : _login,
-                        child: const Text('Se connecter'),
+                        onPressed: _busy
+                            ? null
+                            : () => _login(RegistrationActor.client),
+                        child: const Text('Continuer comme expéditeur'),
+                      ),
+                      const SizedBox(height: 10),
+                      OutlinedButton.icon(
+                        onPressed: _busy
+                            ? null
+                            : () => _login(RegistrationActor.carrier),
+                        icon: const Icon(Icons.local_shipping_outlined),
+                        label: const Text('Continuer comme transporteur'),
                       ),
                       const SizedBox(height: 10),
                       OutlinedButton.icon(
@@ -742,6 +820,44 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
                             : () => _openRegistration(RegistrationActor.client),
                         icon: const Icon(Icons.person_add_alt_1_outlined),
                         label: const Text('S’inscrire'),
+                      ),
+                    ],
+                  ),
+                ),
+              ] else if (_claims?.isCarrier == true &&
+                  _carrierFleetReady == false) ...[
+                CarrierFleetSetupCard(
+                  gateway: gateway,
+                  accessToken: _accessToken!,
+                  refreshAccessToken: _refreshAccessToken,
+                  onSessionExpired: _expireSession,
+                  onCompleted: _carrierFleetCompleted,
+                ),
+              ] else if (_claims?.isCarrier == true &&
+                  _carrierFleetReady == null) ...[
+                PortalCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Icon(
+                        Icons.sync_problem_outlined,
+                        size: 34,
+                        color: teal,
+                      ),
+                      const SizedBox(height: 14),
+                      Text(
+                        'Vérification Fleet',
+                        style: Theme.of(context).textTheme.headlineMedium,
+                      ),
+                      const SizedBox(height: 8),
+                      const Text(
+                        'L’application n’a pas pu vérifier votre véhicule. Réessayez lorsque les services seront disponibles.',
+                      ),
+                      const SizedBox(height: 16),
+                      FilledButton.icon(
+                        onPressed: _busy ? null : _checkCarrierFleet,
+                        icon: const Icon(Icons.refresh),
+                        label: const Text('Réessayer'),
                       ),
                     ],
                   ),
@@ -806,6 +922,7 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
                   gateway: gateway,
                   accessToken: _accessToken!,
                   refreshAccessToken: _refreshAccessToken,
+                  onSessionExpired: _expireSession,
                   subject: _claims!.subject,
                   isCarrier: _claims!.isCarrier,
                   onOpenMission: (shipmentId) async {
@@ -816,20 +933,34 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
                     });
                     await _loadAssignedMissions();
                   },
-                  onOpenTracking: (shipmentId, origin, destination) {
-                    Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => ShipmentTrackingPage(
-                          gateway: gateway,
-                          accessToken: _accessToken!,
-                          refreshAccessToken: _refreshAccessToken,
-                          shipmentId: shipmentId,
-                          origin: origin,
-                          destination: destination,
-                        ),
-                      ),
-                    );
-                  },
+                  onOpenTracking:
+                      (
+                        shipmentId,
+                        origin,
+                        destination,
+                        originLatitude,
+                        originLongitude,
+                        destinationLatitude,
+                        destinationLongitude,
+                      ) {
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => ShipmentTrackingPage(
+                              gateway: gateway,
+                              accessToken: _accessToken!,
+                              refreshAccessToken: _refreshAccessToken,
+                              onSessionExpired: _expireSession,
+                              shipmentId: shipmentId,
+                              origin: origin,
+                              destination: destination,
+                              originLatitude: originLatitude,
+                              originLongitude: originLongitude,
+                              destinationLatitude: destinationLatitude,
+                              destinationLongitude: destinationLongitude,
+                            ),
+                          ),
+                        );
+                      },
                 ),
               ] else if (_tab == 1 && _claims?.isCarrier == true) ...[
                 Text(
@@ -1026,6 +1157,15 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
                       ],
                     ),
                   ),
+              ] else if (_tab == 3) ...[
+                MyProfilePage(
+                  key: ValueKey('profile-${_claims!.subject}'),
+                  gateway: gateway,
+                  accessToken: _accessToken!,
+                  refreshAccessToken: _refreshAccessToken,
+                  onSessionExpired: _expireSession,
+                  isCarrier: _claims!.isCarrier,
+                ),
               ] else ...[
                 Text(
                   'Notifications',
@@ -1057,6 +1197,7 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
                                       gateway: gateway,
                                       accessToken: _accessToken!,
                                       refreshAccessToken: _refreshAccessToken,
+                                      onSessionExpired: _expireSession,
                                       shipmentId: item['shipmentId'] as String,
                                       origin: 'Départ',
                                       destination: 'Arrivée',
@@ -1119,12 +1260,22 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
         ),
       ),
     ),
-    bottomNavigationBar: _accessToken == null || _claims == null
+    bottomNavigationBar:
+        _accessToken == null ||
+            _claims == null ||
+            (_claims!.isCarrier && _carrierFleetReady != true)
         ? null
         : NavigationBar(
             backgroundColor: navy,
             indicatorColor: const Color(0xff174958),
-            selectedIndex: _claims!.isCarrier ? _tab + 1 : (_tab == 0 ? 0 : 1),
+            selectedIndex: _claims!.isCarrier
+                ? _tab + 1
+                : switch (_tab) {
+                    0 => 0,
+                    2 => 1,
+                    3 => 2,
+                    _ => 0,
+                  },
             labelTextStyle: WidgetStateProperty.resolveWith(
               (states) => TextStyle(
                 color: states.contains(WidgetState.selected)
@@ -1138,7 +1289,11 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
               if (_busy) return;
               final nextTab = _claims!.isCarrier
                   ? index - 1
-                  : (index == 0 ? 0 : 2);
+                  : switch (index) {
+                      0 => 0,
+                      1 => 2,
+                      _ => 3,
+                    };
               setState(() {
                 _tab = nextTab;
                 _message = '';
@@ -1177,6 +1332,14 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
                       selectedIcon: Icon(Icons.notifications, color: mint),
                       label: 'Notifications',
                     ),
+                    NavigationDestination(
+                      icon: Icon(
+                        Icons.person_outline,
+                        color: Color(0xffd5e5eb),
+                      ),
+                      selectedIcon: Icon(Icons.person, color: mint),
+                      label: 'Profil',
+                    ),
                   ]
                 : const [
                     NavigationDestination(
@@ -1194,6 +1357,14 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
                       ),
                       selectedIcon: Icon(Icons.notifications, color: mint),
                       label: 'Notifications',
+                    ),
+                    NavigationDestination(
+                      icon: Icon(
+                        Icons.person_outline,
+                        color: Color(0xffd5e5eb),
+                      ),
+                      selectedIcon: Icon(Icons.person, color: mint),
+                      label: 'Profil',
                     ),
                   ],
           ),

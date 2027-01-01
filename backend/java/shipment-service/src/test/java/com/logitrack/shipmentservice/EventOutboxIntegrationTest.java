@@ -77,6 +77,8 @@ class EventOutboxIntegrationTest {
     void createRequestThenAcceptOfferWritesThreeEventsToOutbox() {
         // Arrange: mock Fleet to return a reservationId
         Mockito.when(fleet.vehiclePlateForCarrier(Mockito.anyString())).thenReturn("XX-999-YY");
+        Mockito.when(fleet.vehicleDetailsForCarrier(Mockito.anyString()))
+                .thenReturn(new com.logitrack.shipmentservice.client.FleetReservationClient.VehicleDetails("XX-999-YY", 1000));
         Mockito.when(fleet.reserve(Mockito.any(), Mockito.anyString(), Mockito.anyString(), Mockito.anyString(), Mockito.anyInt()))
                 .thenReturn(UUID.randomUUID());
 
