@@ -1,0 +1,969 @@
+# LogiTrack — contrat REST des services Java (Identity & Fleet + Shipment)
+#
+# Statut : EN COURS D'ALIGNEMENT avec le code et de revue avec Marouane.
+# Source : rédigée depuis le code réel des deux services (2026-12-18).
+#   - Identity & Fleet :  backend/java/identity-fleet-service  (port 8081)
+#   - Shipment           :  backend/java/shipment-service       (port 8082)
+#
+# À trancher ensemble (voir la liste « Décisions ouvertes » en fin de fichier) :
+#   * autorisation des lectures et des autres opérations Fleet encore à préciser,
+#   * appuis YARP (ces routes /api/** seront préfixées par la passerelle),
+#   * pagination des listes et DTO Fleet (décision de format prise, code à adapter).
+# Format de pagination validé par Amine : page=0, size=20 ; réponse
+# {items, page, size, totalItems}. Les listes ci-dessous décrivent encore le
+# code Java actuel (tableaux) jusqu'à l'implémentation et la revue commune.
+openapi: 3.0.3
+info:
+  title: LogiTrack — Services Java (Identity & Fleet, Shipment)
+  version: 0.1.0
+  description: >
+    Contrat REST proposé pour les deux microservices Java. Identity & Fleet porte les
+    profils utilisateurs, les transporteurs/chauffeurs/véhicules et les réservations de
+    flotte ; Shipment porte le cycle demande → offre → acceptation → expédition. L'authentification
+    est un jeton bearer Keycloak (OIDC) ; en mode local/dev elle est désactivée.
+servers:
+  - url: /
+    description: Via la passerelle YARP (routes Java à définir)
+security:
+  - bearerAuth: []
+tags:
+  - name: Utilisateurs
+  - name: Transporteurs
+  - name: Chauffeurs
+  - name: Véhicules
+  - name: Réservations
+  - name: Demandes
+  - name: Offres
+  - name: Affectation
+paths:
+  # ============ IDENTITY & FLEET ============
+  /api/utilisateurs:
+    get:
+      tags: [Utilisateurs]
+      operationId: listUtilisateurs
+      summary: Liste tous les profils utilisateurs
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Utilisateur' }
+    post:
+      tags: [Utilisateurs]
+      operationId: createUtilisateur
+      summary: Crée un profil utilisateur (rattaché à un subject Keycloak)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Utilisateur' }
+      responses:
+        '200': { $ref: '#/components/responses/Utilisateur' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+  /api/utilisateurs/me:
+    get:
+      tags: [Utilisateurs]
+      operationId: getMyProfile
+      summary: Retourne le profil associé au subject du jeton courant
+      responses:
+        '200':
+          description: Profil personnel (et véhicule pour un transporteur)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MyProfile' }
+        '401': { description: Jeton absent ou invalide }
+        '403': { description: Rôle LogiTrack requis }
+    put:
+      tags: [Utilisateurs]
+      operationId: updateMyProfile
+      summary: Modifie uniquement le profil de l’utilisateur authentifié
+      description: Le transporteur peut modifier son véhicule uniquement hors réservation active. L’e-mail et le rôle ne sont pas modifiables par cette opération.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MyProfileUpdate' }
+      responses:
+        '200': { description: Profil mis à jour }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { description: Jeton absent ou invalide }
+        '403': { description: Modification non autorisée pour le rôle }
+        '409': { description: Véhicule déjà réservé ou profil Fleet à compléter }
+  /api/utilisateurs/{id}:
+    get:
+      tags: [Utilisateurs]
+      operationId: getUtilisateur
+      parameters: [ { $ref: '#/components/parameters/UuidId' } ]
+      responses:
+        '200': { $ref: '#/components/responses/Utilisateur' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Utilisateurs]
+      operationId: updateUtilisateur
+      parameters: [ { $ref: '#/components/parameters/UuidId' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Utilisateur' }
+      responses:
+        '200': { description: Mis à jour, sans corps }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Utilisateurs]
+      operationId: deleteUtilisateur
+      parameters: [ { $ref: '#/components/parameters/UuidId' } ]
+      responses:
+        '204': { description: Supprimé }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/utilisateurs/role/{role}:
+    get:
+      tags: [Utilisateurs]
+      operationId: listUtilisateursByRole
+      parameters:
+        - name: role
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/Role' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Utilisateur' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+
+  /api/transporteurs:
+    get:
+      tags: [Transporteurs]
+      operationId: listTransporteurs
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Transporteur' }
+    post:
+      tags: [Transporteurs]
+      operationId: createTransporteur
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Transporteur' }
+      responses:
+        '200': { $ref: '#/components/responses/Transporteur' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+  /api/transporteurs/onboarding:
+    get:
+      tags: [Transporteurs]
+      operationId: getMyCarrierRegistration
+      description: Profil et véhicule du transporteur identifié par le sub du jeton.
+      responses:
+        '200':
+          description: Profil courant
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CarrierRegistration' }
+        '403': { description: Rôle transporteur requis }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Transporteurs]
+      operationId: registerMyCarrierVehicle
+      description: Crée ou relie le profil et son unique véhicule au sub Keycloak authentifié. Une répétition identique est idempotente.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [immatriculation, capaciteKg]
+              properties:
+                immatriculation: { type: string, minLength: 1, maxLength: 20 }
+                capaciteKg: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: Profil et véhicule enregistrés
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CarrierRegistration' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { description: Rôle transporteur et identité Keycloak requis }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/transporteurs/{id}:
+    get:
+      tags: [Transporteurs]
+      operationId: getTransporteur
+      parameters: [ { $ref: '#/components/parameters/UuidId' } ]
+      responses:
+        '200': { $ref: '#/components/responses/Transporteur' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Transporteurs]
+      operationId: updateTransporteur
+      parameters: [ { $ref: '#/components/parameters/UuidId' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Transporteur' }
+      responses:
+        '200': { description: Mis à jour, sans corps }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Transporteurs]
+      operationId: deleteTransporteur
+      parameters: [ { $ref: '#/components/parameters/UuidId' } ]
+      responses:
+        '204': { description: Supprimé }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/transporteurs/utilisateur/{utilisateurId}:
+    get:
+      tags: [Transporteurs]
+      operationId: listTransporteursByUtilisateur
+      parameters: [ { $ref: '#/components/parameters/UtilisateurId' } ]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Transporteur' }
+
+  /api/chauffeurs:
+    get:
+      tags: [Chauffeurs]
+      operationId: listChauffeurs
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Chauffeur' }
+    post:
+      tags: [Chauffeurs]
+      operationId: createChauffeur
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Chauffeur' }
+      responses:
+        '200': { $ref: '#/components/responses/Chauffeur' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+  /api/chauffeurs/{id}:
+    get:
+      tags: [Chauffeurs]
+      operationId: getChauffeur
+      parameters: [ { $ref: '#/components/parameters/UuidId' } ]
+      responses:
+        '200': { $ref: '#/components/responses/Chauffeur' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Chauffeurs]
+      operationId: deleteChauffeur
+      parameters: [ { $ref: '#/components/parameters/UuidId' } ]
+      responses:
+        '204': { description: Supprimé }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/chauffeurs/available:
+    get:
+      tags: [Chauffeurs]
+      operationId: listChauffeursDispo
+      summary: Chauffeurs actuellement disponibles
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Chauffeur' }
+  /api/chauffeurs/transporteur/{transporteurId}:
+    get:
+      tags: [Chauffeurs]
+      operationId: listChauffeursByTransporteur
+      parameters: [ { $ref: '#/components/parameters/TransporteurId' } ]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Chauffeur' }
+  /api/chauffeurs/{id}/disponible:
+    patch:
+      tags: [Chauffeurs]
+      operationId: updateChauffeurDisponible
+      parameters:
+        - { $ref: '#/components/parameters/UuidId' }
+        - name: disponible
+          in: query
+          required: true
+          schema: { type: boolean }
+      responses:
+        '200': { description: Disponibilité mise à jour }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/vehicules:
+    get:
+      tags: [Véhicules]
+      operationId: listVehicules
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Vehicule' }
+    post:
+      tags: [Véhicules]
+      operationId: createVehicule
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Vehicule' }
+      responses:
+        '200': { $ref: '#/components/responses/Vehicule' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+  /api/vehicules/{id}:
+    get:
+      tags: [Véhicules]
+      operationId: getVehicule
+      parameters: [ { $ref: '#/components/parameters/UuidId' } ]
+      responses:
+        '200': { $ref: '#/components/responses/Vehicule' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Véhicules]
+      operationId: deleteVehicule
+      parameters: [ { $ref: '#/components/parameters/UuidId' } ]
+      responses:
+        '204': { description: Supprimé }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/vehicules/available:
+    get:
+      tags: [Véhicules]
+      operationId: listVehiculesDispo
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Vehicule' }
+  /api/vehicules/transporteur/{transporteurId}:
+    get:
+      tags: [Véhicules]
+      operationId: listVehiculesByTransporteur
+      parameters: [ { $ref: '#/components/parameters/TransporteurId' } ]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Vehicule' }
+  /api/vehicules/{id}/disponible:
+    patch:
+      tags: [Véhicules]
+      operationId: updateVehiculeDisponible
+      parameters:
+        - { $ref: '#/components/parameters/UuidId' }
+        - name: disponible
+          in: query
+          required: true
+          schema: { type: boolean }
+      responses:
+        '200': { description: Disponibilité mise à jour }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/reservations:
+    post:
+      tags: [Réservations]
+      operationId: reserve
+      summary: Réserve chauffeur + véhicule par identifiants internes (UUID)
+      description: Réservé aux comptes de service avec le rôle realm tracking-service ; Shipment utilise plutôt /by-resource.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReservationRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/Reservation' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '403': { description: Rôle tracking-service requis }
+    get:
+      tags: [Réservations]
+      operationId: listReservationsByShipment
+      description: Rôle realm tracking-service requis.
+      parameters:
+        - name: shipmentId
+          in: query
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Historique des réservations de l'expédition
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Reservation' }
+  /api/reservations/by-resource:
+    post:
+      tags: [Réservations]
+      operationId: reserveByResource
+      summary: Réserve par identifiants métier (chauffeur par utilisateur, véhicule par immatriculation)
+      description: Contrat appelé par Shipment à l'acceptation d'une offre ; rôle realm tracking-service requis.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReservationByResourceRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/Reservation' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '403': { description: Rôle tracking-service requis }
+  /api/reservations/vehicle-by-carrier/{carrierUserId}:
+    get:
+      tags: [Réservations]
+      operationId: getAvailableVehicleForCarrier
+      summary: Retourne le véhicule disponible et sa capacité pour valider une offre
+      description: Endpoint interne utilisé par Shipment ; rôle realm tracking-service requis.
+      parameters:
+        - name: carrierUserId
+          in: path
+          required: true
+          schema: { type: string }
+          description: sub Keycloak du transporteur
+      responses:
+        '200':
+          description: Véhicule unique et disponible du transporteur
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CarrierVehicle' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '403': { description: Rôle tracking-service requis }
+  /api/reservations/{shipmentId}:
+    get:
+      tags: [Réservations]
+      operationId: getActiveReservation
+      summary: Réservation active de l'expédition
+      description: Rôle realm tracking-service requis.
+      parameters: [ { $ref: '#/components/parameters/ShipmentId' } ]
+      responses:
+        '200': { $ref: '#/components/responses/Reservation' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/reservations/{shipmentId}/release:
+    post:
+      tags: [Réservations]
+      operationId: releaseReservation
+      summary: Libère la réservation de l'expédition
+      description: Rôle realm tracking-service requis.
+      parameters: [ { $ref: '#/components/parameters/ShipmentId' } ]
+      responses:
+        '204': { description: Réservation libérée }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ============ SHIPMENT ============
+  /api/shipments/requests:
+    get:
+      tags: [Demandes]
+      operationId: listOpenRequests
+      summary: Liste des demandes ouvertes
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ShipmentRequestDto' }
+    post:
+      tags: [Demandes]
+      operationId: createRequest
+      summary: Crée une demande de transport (statut OPEN)
+      description: Rôle client requis ; clientUserId doit être égal au sub du jeton Keycloak.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateShipmentRequestDto' }
+      responses:
+        '200': { $ref: '#/components/responses/ShipmentRequest' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { description: Rôle client absent ou clientUserId différent du sub du jeton }
+  /api/shipments/requests/{id}:
+    get:
+      tags: [Demandes]
+      operationId: getRequest
+      parameters: [ { $ref: '#/components/parameters/UuidId' } ]
+      responses:
+        '200': { $ref: '#/components/responses/ShipmentRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/shipments/requests/{requestId}/offers:
+    get:
+      tags: [Offres]
+      operationId: listOffersByRequest
+      parameters: [ { $ref: '#/components/parameters/RequestPathId' } ]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/OfferDto' }
+    post:
+      tags: [Offres]
+      operationId: createOffer
+      summary: Dépose une offre sur une demande (statut PENDING)
+      description: Rôle carrier ou transporteur requis ; carrierUserId doit être égal au sub du jeton Keycloak.
+      parameters: [ { $ref: '#/components/parameters/RequestPathId' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateOfferDto' }
+      responses:
+        '200': { $ref: '#/components/responses/Offer' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '403': { description: Rôle transporteur absent ou carrierUserId différent du sub du jeton }
+  /api/shipments/requests/{requestId}/offers/{offerId}:
+    get:
+      tags: [Offres]
+      operationId: getOffer
+      description: Détail ; vérifie que l'offre appartient bien à la demande du chemin (sinon 404).
+      parameters:
+        - { $ref: '#/components/parameters/RequestPathId' }
+        - { $ref: '#/components/parameters/OfferPathId' }
+      responses:
+        '200': { $ref: '#/components/responses/Offer' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/shipments/offers/{offerId}/accept:
+    post:
+      tags: [Affectation]
+      operationId: acceptOffer
+      summary: >
+        Accepte une offre : demande → ACCEPTED, création d'une expédition ASSIGNED,
+        et réservation flotte (chauffeur + véhicule) auprès d'Identity & Fleet.
+        Si la réservation échoue, toute l'opération est annulée (rollback transactionnel).
+      description: Rôle client requis ; seul le client propriétaire de la demande peut accepter l'offre.
+      parameters: [ { $ref: '#/components/parameters/OfferPathId' } ]
+      responses:
+        '200': { $ref: '#/components/responses/Shipment' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '403': { description: Rôle client absent ou demande appartenant à un autre client }
+        '409':
+          $ref: '#/components/responses/Conflict'
+          description: Offre déjà acceptée, demande non ouverte, ou double expédition.
+
+  /api/shipments/{requestId}/assignment:
+    get:
+      tags: [Affectation]
+      operationId: getAssignmentByRequest
+      summary: Expédition (affectation) issue d'une demande
+      parameters: [ { $ref: '#/components/parameters/RequestPathId' } ]
+      responses:
+        '200': { $ref: '#/components/responses/Shipment' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /internal/shipments/{shipmentId}/assignment:
+    get:
+      tags: [Affectation]
+      operationId: getInternalAssignmentByShipmentId
+      summary: Lecture de l'affectation par Tracking au démarrage de la mission
+      description: >-
+        Appel interne avec le compte de service Tracking. Le jeton Keycloak doit porter
+        l'audience logitrack-shipment-api et le rôle de realm tracking-service.
+        driverUserId est le sub Keycloak du chauffeur. Tracking ne démarre que pour
+        une expédition ASSIGNED et le chauffeur correspondant. Une annulation ou
+        réaffectation ultérieure doit invalider la session Tracking par notification ;
+        le transport de cette notification reste à convenir.
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/ShipmentId' }]
+      responses:
+        '200':
+          description: Affectation minimale
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InternalAssignmentDto' }
+        '401': { description: Jeton absent ou invalide }
+        '403': { description: Compte sans rôle tracking-service ou mode local ouvert }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Jeton Keycloak (OIDC). Désactivé en mode local/dev.
+
+  parameters:
+    UuidId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    UtilisateurId:
+      name: utilisateurId
+      in: path
+      required: true
+      schema: { type: string }
+    TransporteurId:
+      name: transporteurId
+      in: path
+      required: true
+      schema: { type: string }
+    ShipmentId:
+      name: shipmentId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    RequestPathId:
+      name: requestId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    OfferPathId:
+      name: offerId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+
+  schemas:
+    Role:
+      type: string
+      enum: [CLIENT, TRANSPORTEUR, CHAUFFEUR, ADMINISTRATEUR]
+      description: Rôle du profil applicatif (mirrors Utilisateur.Role).
+
+    Utilisateur:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        keycloakSub: { type: string, description: Subject Keycloak (réf de credentials) }
+        email: { type: string, format: email }
+        nom: { type: string }
+        prenom: { type: string }
+        role: { $ref: '#/components/schemas/Role' }
+        createdAt: { $ref: '#/components/schemas/DateTime' }
+        updatedAt: { $ref: '#/components/schemas/DateTime' }
+      required: [keycloakSub, email, role]
+
+    MyProfile:
+      type: object
+      properties:
+        subject: { type: string }
+        email: { type: string, format: email, readOnly: true }
+        prenom: { type: string }
+        nom: { type: string }
+        role: { $ref: '#/components/schemas/Role' }
+        carrierId: { type: string, nullable: true }
+        vehicleId: { type: string, nullable: true }
+        immatriculation: { type: string, nullable: true }
+        capaciteKg: { type: integer, nullable: true }
+      required: [subject, email, prenom, nom, role]
+
+    MyProfileUpdate:
+      type: object
+      properties:
+        prenom: { type: string, maxLength: 100 }
+        nom: { type: string, maxLength: 100 }
+        immatriculation: { type: string, maxLength: 20, description: Requis avec capaciteKg pour un transporteur }
+        capaciteKg: { type: integer, minimum: 1, description: Requis avec immatriculation pour un transporteur }
+      required: [prenom, nom]
+
+    Transporteur:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        utilisateurId: { type: string, description: UUID du profil utilisateur lié }
+        nomEntreprise: { type: string }
+        siret: { type: string }
+        createdAt: { $ref: '#/components/schemas/DateTime' }
+        updatedAt: { $ref: '#/components/schemas/DateTime' }
+      required: [utilisateurId, nomEntreprise]
+
+    Chauffeur:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        utilisateurId: { type: string, description: UUID du profil utilisateur lié }
+        transporteurId: { type: string }
+        permis: { type: string }
+        disponible: { type: boolean }
+        createdAt: { $ref: '#/components/schemas/DateTime' }
+        updatedAt: { $ref: '#/components/schemas/DateTime' }
+      required: [utilisateurId, transporteurId]
+
+    Vehicule:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        transporteurId: { type: string }
+        immatriculation: { type: string }
+        marque: { type: string }
+        modele: { type: string }
+        capaciteKg: { type: integer }
+        disponible: { type: boolean }
+        createdAt: { $ref: '#/components/schemas/DateTime' }
+        updatedAt: { $ref: '#/components/schemas/DateTime' }
+      required: [transporteurId, immatriculation]
+
+    Reservation:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        shipmentId: { type: string, format: uuid }
+        chauffeurId: { type: string, format: uuid }
+        vehiculeId: { type: string, format: uuid }
+        statut: { type: string, enum: [ACTIVE, RELEASED] }
+        createdAt: { $ref: '#/components/schemas/DateTime' }
+        releasedAt: { $ref: '#/components/schemas/DateTime' }
+        updatedAt: { $ref: '#/components/schemas/DateTime' }
+
+    ReservationRequest:
+      type: object
+      description: Réservation par identifiants internes (UUID) de la flotte.
+      properties:
+        shipmentId: { type: string, format: uuid }
+        chauffeurId: { type: string, format: uuid }
+        vehiculeId: { type: string, format: uuid }
+        carrierUserId: { type: string, description: sub Keycloak du transporteur de l'offre persistée }
+      required: [shipmentId, chauffeurId, vehiculeId, carrierUserId]
+
+    ReservationByResourceRequest:
+      type: object
+      description: Réservation par identifiants métier, contrat appelé par Shipment.
+      properties:
+        shipmentId: { type: string, format: uuid }
+        carrierUserId: { type: string, description: sub Keycloak du transporteur de l'offre persistée }
+        driverUserId: { type: string, description: sub Keycloak du chauffeur }
+        vehiclePlate: { type: string, description: = immatriculation du véhicule }
+        weightKg: { type: integer, minimum: 1, description: Poids de la demande persistée }
+      required: [shipmentId, driverUserId, vehiclePlate, carrierUserId, weightKg]
+
+    CarrierVehicle:
+      type: object
+      properties:
+        vehiclePlate: { type: string }
+        capacityKg: { type: integer, minimum: 1 }
+      required: [vehiclePlate, capacityKg]
+
+    ShipmentRequestDto:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        clientUserId: { type: string }
+        origin: { type: string }
+        destination: { type: string }
+        originLatitude: { type: number, format: double, minimum: -90, maximum: 90 }
+        originLongitude: { type: number, format: double, minimum: -180, maximum: 180 }
+        destinationLatitude: { type: number, format: double, minimum: -90, maximum: 90 }
+        destinationLongitude: { type: number, format: double, minimum: -180, maximum: 180 }
+        goodsDescription: { type: string }
+        weightKg: { type: integer }
+        status: { type: string, enum: [OPEN, ACCEPTED, CANCELLED] }
+        createdAt: { $ref: '#/components/schemas/DateTime' }
+        updatedAt: { $ref: '#/components/schemas/DateTime' }
+
+    CreateShipmentRequestDto:
+      type: object
+      properties:
+        clientUserId: { type: string }
+        origin: { type: string }
+        destination: { type: string }
+        originLatitude: { type: number, format: double, minimum: -90, maximum: 90, nullable: true }
+        originLongitude: { type: number, format: double, minimum: -180, maximum: 180, nullable: true }
+        destinationLatitude: { type: number, format: double, minimum: -90, maximum: 90, nullable: true }
+        destinationLongitude: { type: number, format: double, minimum: -180, maximum: 180, nullable: true }
+        goodsDescription: { type: string }
+        weightKg: { type: integer, minimum: 1 }
+      required: [clientUserId, origin, destination, goodsDescription, weightKg]
+
+    OfferDto:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        carrierUserId: { type: string }
+        requestId: { type: string, format: uuid }
+        price: { type: number, format: double }
+        estimatedDeliveryDays: { type: integer }
+        status: { type: string, enum: [PENDING, ACCEPTED, REJECTED] }
+        createdAt: { $ref: '#/components/schemas/DateTime' }
+        updatedAt: { $ref: '#/components/schemas/DateTime' }
+
+    CreateOfferDto:
+      type: object
+      properties:
+        carrierUserId: { type: string }
+        requestId: { type: string }
+        price: { type: number, format: double, exclusiveMinimum: 0 }
+        estimatedDeliveryDays: { type: integer, exclusiveMinimum: 0 }
+      required: [carrierUserId, requestId, price, estimatedDeliveryDays]
+
+    CarrierRegistration:
+      type: object
+      properties:
+        subject: { type: string, description: Sub Keycloak du transporteur et chauffeur }
+        carrierId: { type: string, format: uuid }
+        vehicleId: { type: string, format: uuid, nullable: true }
+        immatriculation: { type: string, nullable: true }
+      required: [subject, carrierId]
+
+    AcceptOfferDto:
+      type: object
+      description: L'identifiant de l'offre vient du chemin. Shipment résout le véhicule et le chauffeur auprès de Fleet.
+
+    ShipmentDto:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        requestId: { type: string, format: uuid }
+        acceptedOfferId: { type: string, format: uuid }
+        driverUserId: { type: string }
+        vehiclePlate: { type: string }
+        status: { type: string, enum: [ASSIGNED, IN_TRANSIT, DELIVERED, CANCELLED] }
+        createdAt: { $ref: '#/components/schemas/DateTime' }
+        updatedAt: { $ref: '#/components/schemas/DateTime' }
+
+    InternalAssignmentDto:
+      type: object
+      additionalProperties: false
+      required: [shipmentId, driverUserId, status]
+      properties:
+        shipmentId: { type: string, format: uuid }
+        driverUserId: { type: string, description: sub Keycloak du chauffeur affecté }
+        status: { type: string, enum: [ASSIGNED, IN_TRANSIT, DELIVERED, CANCELLED] }
+
+    DateTime:
+      type: string
+      format: date-time
+      description: UTC.
+
+    Error:
+      type: object
+      description: Problem Details (RFC 9457), renvoyé avec application/problem+json.
+      required: [status, title]
+      properties:
+        type: { type: string, format: uri-reference, example: 'about:blank' }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string, description: Détail facultatif ; présent dans les erreurs métier Java. }
+        instance: { type: string, format: uri-reference }
+        traceId: { type: string, description: Extension facultative des API .NET. }
+
+    ValidationError:
+      allOf:
+        - $ref: '#/components/schemas/Error'
+        - type: object
+          properties:
+            errors:
+              type: object
+              additionalProperties: { type: string }
+              description: Erreurs de champ (validation Bean).
+
+  responses:
+    Utilisateur:
+      description: Profil utilisateur
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Utilisateur' }
+    Transporteur:
+      description: Transporteur
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Transporteur' }
+    Chauffeur:
+      description: Chauffeur
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Chauffeur' }
+    Vehicule:
+      description: Véhicule
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Vehicule' }
+    Reservation:
+      description: Réservation
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Reservation' }
+    ShipmentRequest:
+      description: Demande de transport
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ShipmentRequestDto' }
+    Offer:
+      description: Offre
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/OfferDto' }
+    Shipment:
+      description: Expédition / affectation
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ShipmentDto' }
+    NotFound:
+      description: Ressource introuvable
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { type: 'about:blank', title: 'Not Found', status: 404, detail: 'Offer not found' }
+    Conflict:
+      description: Conflit d'état métier (ressource déjà réservée, demande non ouverte, double expédition…)
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { type: 'about:blank', title: 'Conflict', status: 409, detail: 'Le chauffeur est déjà réservé' }
+    BadRequest:
+      description: Identifiant mal formé ou argument invalide
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Error' }
+    ValidationError:
+      description: Erreur de validation (400)
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ValidationError' }
+
+# ---------------------------------------------------------------------------
+# Décisions ouvertes (à valider avec Amine avant de figer ce contrat)
+#   1. Autorisation : préciser les droits de lecture Shipment et les opérations
+#      Fleet hors réservation. Les écritures Shipment et réservations Fleet ont
+#      désormais des rôles et des contrôles d'identité décrits ci-dessus.
+#   2. Passerelle YARP : préfixe /api/java/… (ou équivalent) pour les routes Java,
+#      et ajout des destinations Java dans la config de la passerelle.
+#   3. Pagination cible validée par Amine : page=0, size=20 et réponse
+#      {items, page, size, totalItems}. Les contrôleurs Java renvoient encore
+#      des tableaux : adapter code et schémas avant de figer cette partie.
+#      Les contrôleurs Fleet exposent aussi des entités JPA ; choix DTO ouvert.
+#      Le format d'erreur ProblemDetails est proposé dans cette PR.
+#   4. Numérotation des identifiants (UUID v4 partout, à confirmer) et horodatage UTC.
+#   5. Les événements (voir contracts/events/README.md) sont un contrat séparé,
+#      complémentaire à ce REST.

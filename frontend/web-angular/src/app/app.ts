@@ -1,21 +1,31 @@
 import { Component, inject, signal } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+
+import { Accounts } from './accounts';
+import { AdminDashboard } from './admin-dashboard';
+import { CarrierReviews } from './carrier-reviews';
+import { AdminProfile } from './admin-profile';
 import { AuthService } from './auth.service';
+
+type AdminSection = 'home' | 'accounts' | 'reviews' | 'profile';
 
 @Component({
   selector: 'app-root',
+  imports: [Accounts, AdminDashboard, CarrierReviews, AdminProfile],
   templateUrl: './app.html',
   styleUrl: './app.css',
 })
 export class App {
   protected readonly auth = inject(AuthService);
-  private readonly http = inject(HttpClient);
-  protected readonly apiStatus = signal('');
+  protected readonly section = signal<AdminSection>('home');
+  protected readonly loginAttempted = signal(false);
 
-  protected checkApi(): void {
-    this.http.get<{ status: string }>('http://localhost:5000/auth/check').subscribe({
-      next: response => this.apiStatus.set(response.status),
-      error: () => this.apiStatus.set('La passerelle a refusé la requête ou est inaccessible.'),
-    });
+  protected navigate(section: AdminSection): void {
+    this.section.set(section);
+    window.scrollTo({ top: 0 });
+  }
+
+  protected login(): void {
+    this.loginAttempted.set(true);
+    void this.auth.login();
   }
 }

@@ -1,0 +1,412 @@
+% Rapport de travail LogiTrack. Compiler avec pdflatex (deux passes).
+% Les champs entre crochets sont à compléter avant la remise.
+\documentclass[12pt,a4paper,oneside]{report}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[french]{babel}
+\usepackage{mathptmx}
+\usepackage{geometry}
+\usepackage{setspace}
+\usepackage{enumitem}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{fancyhdr}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\geometry{margin=2.5cm}
+\onehalfspacing
+\setlength{\parindent}{0.8cm}
+\setlength{\parskip}{6pt}
+\setlist[itemize]{leftmargin=1.2cm}
+\hypersetup{hidelinks}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\nouppercase{\leftmark}}
+\fancyfoot[C]{\thepage\ -- LogiTrack}
+\setlength{\headheight}{15pt}
+
+\begin{document}
+\begin{titlepage}
+  \centering
+  \includegraphics[width=0.68\textwidth,height=3cm,keepaspectratio]{images/logo-emsi.png}\par
+  \vspace{1cm}
+  {\large EMSI -- École Marocaine des Sciences de l'Ingénieur\\[0.3cm]
+  5\textsuperscript{e} année en ingénierie informatique et réseaux\par}
+  \vspace{2cm}
+  {\LARGE\bfseries LogiTrack\par}
+  \vspace{0.4cm}
+  {\Large Plateforme de suivi du transport routier de marchandises\par}
+  \vspace{1.2cm}
+  {\large Rapport de projet de fin d'année\par}
+  \vfill
+  \begin{tabular}{@{}ll@{}}
+    Réalisé par : & Moutia Mohamed Amine et Bouchemakhete Marounae \\
+    Encadrant pédagogique : & M. EL BEGGAR OMAR \\
+    Année universitaire : & 2026/2027
+  \end{tabular}
+\end{titlepage}
+
+\pagenumbering{roman}
+\chapter*{Dédicaces}
+\addcontentsline{toc}{chapter}{Dédicaces}
+Nous dédions ce travail à nos familles, pour leur soutien, leur confiance et les encouragements qui nous ont accompagnés pendant nos études. Leur présence nous a aidés à poursuivre nos efforts jusque dans les étapes les plus exigeantes de ce projet.
+
+Nous le dédions également à nos enseignants et à toutes les personnes qui ont contribué à notre formation. Ce rapport représente le travail que nous avons mené ensemble et les connaissances que nous avons pu mettre en pratique au cours de notre parcours à l'EMSI.
+
+\chapter*{Remerciements}
+\addcontentsline{toc}{chapter}{Remerciements}
+Nous adressons nos sincères remerciements à notre encadrant pédagogique, M.~EL BEGGAR OMAR, pour son accompagnement, ses remarques et ses conseils pendant la réalisation de LogiTrack. Ses échanges avec nous ont contribué à préciser notre démarche et à améliorer la présentation de notre travail.
+
+Nous remercions l'EMSI -- École Marocaine des Sciences de l'Ingénieur -- ainsi que ses enseignants pour les connaissances et les méthodes acquises au cours de notre formation. Nous remercions également nos familles et nos proches pour leur soutien constant.
+
+Enfin, nous tenons à souligner l'importance du travail en binôme dans ce projet. La coordination entre les contributions Java, .NET et les interfaces nous a permis d'apprendre à concevoir, intégrer et vérifier une application commune.
+
+\chapter*{Résumé}
+\addcontentsline{toc}{chapter}{Résumé}
+LogiTrack est un projet académique réalisé en binôme pour accompagner le transport routier de marchandises, de la demande de transport au suivi d'une mission. Le client soumet une demande, les transporteurs proposent des offres, puis un chauffeur et un véhicule sont affectés. Marouane développe les services Java de gestion des profils, de la flotte et des expéditions ; Mohamed Amine développe les services .NET de suivi et de notification ainsi que la passerelle API. Les contrats et l'infrastructure sont traités ensemble. Un assemblage local a vérifié la création d'une demande, l'offre, la réservation des ressources, l'affectation, le démarrage de mission et l'envoi d'une position GPS par le chauffeur affecté. La lecture de la dernière position et sa diffusion SignalR au chauffeur ont été vérifiées séparément. Un test protégé a confirmé le trajet de l'événement d'affectation depuis l'outbox Java et RabbitMQ jusqu'à une notification privée en .NET. Ces résultats ne constituent pas encore une démonstration complète depuis les interfaces Angular et Flutter ; la mission, la dernière position et les notifications restent en mémoire. Ce rapport décrit les deux contributions, leur intégration et les limites des résultats obtenus.
+
+\textbf{Mots clés :} logistique routière, expédition, GPS, microservices, sécurité, API.
+
+\tableofcontents
+\listoftables
+\listoffigures
+\clearpage
+\pagenumbering{arabic}
+
+\chapter*{Introduction générale}
+\addcontentsline{toc}{chapter}{Introduction générale}
+Le transport routier mobilise plusieurs intervenants qui doivent partager des informations cohérentes : le client qui demande un transport, le transporteur qui propose un service et le chauffeur qui exécute la mission. Quand les demandes, les affectations et les positions circulent par des outils séparés, il devient difficile de connaître l'état d'une expédition et de déterminer qui peut consulter ou modifier ses données.
+
+Notre problématique est donc la suivante : comment relier ces acteurs dans une application commune tout en garantissant la cohérence de l'affectation, la traçabilité de la mission et le contrôle des accès ? LogiTrack répond progressivement à cette question. Le chapitre 1 présente le cadre et la démarche de travail. Le chapitre 2 expose les besoins et les acteurs. Le chapitre 3 décrit la conception proposée. Le chapitre 4 rend compte de l'implémentation et des vérifications effectuées. Les éléments qui ne sont pas encore intégrés sont signalés explicitement.
+
+\chapter{Présentation du cadre du projet}
+\section{Contexte}
+LogiTrack est un projet de fin d'année réalisé par Moutia Mohamed Amine et Bouchemakhete Marounae.
+
+\section{Étude de l'existant et problème posé}
+Dans le parcours étudié, la demande de transport, la réponse du transporteur, l'affectation des ressources et le suivi du trajet sont des opérations liées. Une information incomplète ou tardive peut entraîner une double affectation, empêcher le client de suivre sa marchandise ou exposer des positions GPS à une personne non autorisée. Notre étude porte sur ces problèmes fonctionnels et techniques. \textit{[À compléter : étude comparative ou enquête documentée. Ne pas présenter cette analyse générale comme une étude de terrain.]}
+
+\section{Solution envisagée}
+La solution proposée organise le parcours autour d'une expédition identifiée, d'une affectation à un chauffeur et à un véhicule, puis d'une mission suivie. Une passerelle API dirige les requêtes vers les services concernés. Keycloak assure l'authentification ; chaque service vérifie aussi les droits associés à la ressource demandée. Le découpage précis des services et certaines fonctionnalités demeurent soumis à la validation commune du binôme.
+
+\section{Périmètre du travail présenté}
+Ce rapport est commun aux deux auteurs. Il présente sur le même plan les services Java Identity \& Fleet et Shipment réalisés par Marouane, les services .NET Tracking \& Delivery et Notification ainsi que la passerelle YARP réalisés par Mohamed Amine, puis leurs contrats et essais d'intégration. Les applications web et mobile et l'infrastructure partagée sont également décrites selon leur état vérifié. La notification du chauffeur et la diffusion GPS au chauffeur ont été vérifiées dans des parcours locaux distincts ; la livraison par QR et le parcours complet depuis les interfaces restent à finaliser. Cette délimitation distingue le périmètre du projet et le résultat déjà obtenu, sans réduire le rapport à une seule contribution.
+
+\section{Méthode de travail}
+Nous avançons par incréments vérifiables : définition d'un contrat, implémentation limitée, test indépendant, puis test d'intégration. Chaque membre travaille sur son ordinateur et soumet les changements à la revue de l'autre. Cette démarche permet de détecter tôt les divergences entre les composants Java, .NET et les applications clientes.
+
+\begin{table}[htbp]
+\centering
+\caption{Étapes du projet à dater avec le binôme}
+\begin{tabularx}{\textwidth}{|p{3.1cm}|X|p{2.8cm}|}\hline
+\textbf{Phase} & \textbf{Livrable ou vérification} & \textbf{Période réelle} \\ \hline
+Cadrage & Acteurs, besoins, contrats et répartition des tâches & [À compléter] \\ \hline
+Initialisation & Dépôt partagé, outils et services minimaux & [À compléter] \\ \hline
+Réalisation & Parcours demande, offre, affectation et suivi & [À compléter] \\ \hline
+Validation & Tests d'intégration, revue et démonstration & [À compléter] \\ \hline
+\end{tabularx}
+\end{table}
+
+\section{Conclusion du chapitre}
+Le projet traite un parcours composé de plusieurs opérations dépendantes, réparties entre les deux développeurs. La suite du rapport précise les besoins et les droits des acteurs, puis la manière dont les services Java et .NET collaborent pour les réaliser.
+
+\chapter{Spécification des besoins}
+\section{Acteurs}
+Le \textbf{client} crée une demande de transport et choisit une offre. Le \textbf{transporteur} propose un prix et affecte des ressources. Le \textbf{chauffeur} démarre la mission et transmet sa position pendant le trajet. L'\textbf{administrateur} est prévu pour la supervision. Le rôle éventuel du destinataire reste à préciser dans le scénario de livraison.
+
+\section{Besoins fonctionnels}
+\begin{enumerate}
+  \item \textbf{Demandes et offres :} créer une demande, consulter les demandes et soumettre une offre ; seul le client propriétaire peut accepter une offre de sa demande.
+  \item \textbf{Affectation :} associer un chauffeur et un véhicule à l'expédition, avec réservation des ressources pour éviter une double affectation.
+  \item \textbf{Mission et suivi :} permettre au chauffeur affecté de démarrer sa mission et d'envoyer des positions GPS pendant qu'elle est active.
+  \item \textbf{Livraison et information :} enregistrer une preuve de livraison et informer les acteurs concernés. Les modalités exactes de preuve, les notifications et les incidents seront confirmés avec le binôme.
+\end{enumerate}
+
+La distinction entre besoin cible et fonctionnalité démontrée est essentielle. La demande, l'offre, la réservation, le démarrage et le premier envoi GPS ont été exercés dans un assemblage local. La lecture de la dernière position par le chauffeur et une notification consécutive à l'affectation ont été vérifiées dans des essais distincts. La preuve de livraison et le parcours complet depuis les interfaces restent à démontrer.
+
+\section{Besoins non fonctionnels}
+Les API protégées exigent un jeton d'accès valide. Le rôle de l'utilisateur ne suffit pas : le service doit également vérifier son lien avec l'expédition. Les échanges entre services doivent utiliser des contrats explicites et les erreurs doivent être compréhensibles par les applications clientes. Les positions GPS ne doivent être collectées que pendant une mission active ; leur conservation et leur accès doivent être définis avant un usage réel. Les secrets restent hors du dépôt Git.
+
+\section{Cas d'utilisation détaillé : accepter une offre et affecter les ressources}
+Ce cas relie les deux services Java. Le client propriétaire choisit une offre pour sa demande. Shipment vérifie que l'offre est en attente et que la demande est ouverte, crée l'expédition, puis demande à Identity \& Fleet de réserver le chauffeur et le véhicule. La réservation protège contre la double affectation.
+\begin{table}[htbp]
+\centering
+\caption{Cas d'utilisation : accepter une offre}
+\begin{tabularx}{\textwidth}{|>{\bfseries}p{3.7cm}|X|}\hline
+Acteur & Client propriétaire de la demande. \\ \hline
+Préconditions & Jeton valide ; demande ouverte ; offre existante en attente ; chauffeur et véhicule disponibles. \\ \hline
+Scénario nominal & Le client accepte l'offre. Shipment vérifie la propriété de la demande, enregistre l'acceptation et l'expédition, puis obtient une réservation auprès d'Identity \& Fleet. \\ \hline
+Postcondition & L'expédition est affectée et une réservation active lie les deux ressources à son identifiant. \\ \hline
+Alternatives & Mauvais propriétaire : accès refusé ; offre déjà acceptée ou ressource réservée : conflit ; échec de la réservation : l'opération Shipment est annulée. \\ \hline
+\end{tabularx}
+\end{table}
+
+\section{Cas d'utilisation détaillé : transmettre une position GPS}
+Ce cas d'utilisation rend explicite la condition d'accès la plus importante du suivi : la possession du rôle chauffeur ne permet pas d'envoyer une position pour la mission d'un autre chauffeur.
+\begin{table}[htbp]
+\centering
+\caption{Cas d'utilisation : transmettre une position GPS}
+\begin{tabularx}{\textwidth}{|>{\bfseries}p{3.7cm}|X|}\hline
+Acteur & Chauffeur affecté à l'expédition. \\ \hline
+Préconditions & Jeton valide ; mission active ; affectation du chauffeur vérifiée. \\ \hline
+Scénario nominal & L'application transmet l'identifiant de l'expédition, la latitude, la longitude et la date de mesure en UTC. Le service valide les données et mémorise la dernière position. \\ \hline
+Postcondition & La position la plus récente est enregistrée en mémoire pour cette expédition ; l'API répond \texttt{204}. \\ \hline
+Alternatives & Mission inactive : \texttt{409} ; autre chauffeur : \texttt{403} ; coordonnées invalides : \texttt{400} ; mesure antérieure à la dernière : \texttt{409}. \\ \hline
+\end{tabularx}
+\end{table}
+
+\section{Diagramme de cas d'utilisation global}
+La figure~\ref{fig:cas-utilisation} reprend le diagramme de cas d'utilisation validé par les deux auteurs pour le périmètre cible. Il comprend également la réclamation, l'évaluation, la livraison par QR et des fonctions d'administration qui ne sont pas encore démontrées dans l'application. Cette figure exprime donc les besoins du projet, pas le bilan d'implémentation du chapitre 4.
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=\textwidth,height=0.74\textheight,keepaspectratio]{images/cas-utilisation-conception.png}
+\caption{Cas d'utilisation validés pour le périmètre cible de LogiTrack.}
+\label{fig:cas-utilisation}
+\end{figure}
+
+\section{Conclusion du chapitre}
+Ces besoins couvrent le parcours partagé, depuis le choix d'une offre jusqu'au suivi par le chauffeur. Les deux cas détaillés montrent les contrôles de propriété de la demande et de l'affectation. Le diagramme global validé présente aussi les fonctions du périmètre cible qui ne sont pas encore démontrées.
+
+\chapter{Conception du système}
+Ce chapitre présente les interactions entre Identity \& Fleet, Shipment et Tracking, puis les responsabilités des composants et les données manipulées. Les schémas de conception fournis ont été validés par les deux auteurs ; les différences avec les routes et fonctionnalités actuellement testées sont explicitées au fil du texte.
+
+\section{Modélisation dynamique}
+\subsection{Création d'une demande de transport}
+La figure~\ref{fig:seq-demande} présente le scénario métier validé : un client soumet une demande via Angular et YARP, puis Shipment la valide. Le diagramme de conception mentionne une réponse \texttt{201} et une notification des transporteurs. Dans le code actuellement testé, le contrôleur renvoie \texttt{200} et la notification automatique de tous les transporteurs n'a pas été vérifiée. Ces écarts devront être arbitrés avant la version finale du contrat.
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=\textwidth,height=0.72\textheight,keepaspectratio]{images/sequence-demande-conception.png}
+\caption{Séquence validée pour la création d'une demande ; les écarts de réponse et de notification sont signalés dans le texte.}
+\label{fig:seq-demande}
+\end{figure}
+
+\subsection{Diagramme de séquence : acceptation d'une offre et réservation}
+Le client envoie son choix à Shipment. Celui-ci vérifie le statut de la demande, l'offre et l'identité du client. Il sollicite ensuite Identity \& Fleet pour réserver le chauffeur et le véhicule. Un refus de réservation empêche la confirmation de l'affectation. Un événement métier est inscrit dans l'outbox dans le cadre de l'opération. La figure~\ref{fig:seq-offre} détaille la proposition et l'acceptation de l'offre ; la figure~\ref{fig:seq-affectation} présente l'affectation envisagée. Les deux schémas ont été validés comme conception métier. Le code testé regroupe actuellement acceptation et affectation dans \texttt{POST /api/shipments/offers/\{offerId\}/accept} et ne comporte pas la route séparée \texttt{PUT /api/shipments/\{id\}/assignment} montrée dans le second schéma. La notification \texttt{OfferCreated} et le refus d'offre représentés dans le premier schéma restent à vérifier ou à développer.
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=\textwidth,height=0.75\textheight,keepaspectratio]{images/sequence-offre-conception.png}
+\caption{Séquence de proposition et d'acceptation d'une offre, conception validée.}
+\label{fig:seq-offre}
+\end{figure}
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=\textwidth,height=0.72\textheight,keepaspectratio]{images/sequence-affectation-conception.png}
+\caption{Séquence d'affectation d'un chauffeur et d'un véhicule, conception validée.}
+\label{fig:seq-affectation}
+\end{figure}
+
+\subsection{Diagramme de séquence : démarrage d'une mission}
+Le scénario validé de suivi GPS apparaît dans la figure~\ref{fig:seq-gps}. Il relie le chauffeur, la passerelle, Tracking, SignalR et Shipment. Le code local vérifié couvre le contrôle de l'affectation, le démarrage, l'envoi et la lecture de la dernière position ; une diffusion SignalR au chauffeur a été testée séparément. Les échanges \texttt{TransportStarted} vers RabbitMQ et Shipment, le suivi continu depuis Flutter et la mise à jour de la carte Angular représentent encore la cible à intégrer. Le diagramme ne remplace pas un test de ces étapes.
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=\textwidth,height=0.72\textheight,keepaspectratio]{images/sequence-gps-conception.png}
+\caption{Séquence de suivi GPS validée pour le parcours cible.}
+\label{fig:seq-gps}
+\end{figure}
+
+\subsection{États de l'expédition et activité de suivi}
+Dans Shipment, la demande ouverte devient acceptée après le choix d'une offre, puis une expédition affectée est créée. Dans Tracking, la mission passe d'un état non démarré à un état actif lorsque l'affectation est confirmée. Seul l'état actif autorise l'envoi d'une position GPS. Le traitement d'une annulation, d'une réaffectation ou de la livraison n'est pas encore figé ; ces transitions ne doivent donc pas être ajoutées au diagramme comme des comportements réalisés. \textit{[Insérer ici les diagrammes d'états et, si utile, le diagramme d'activité approuvés.]}
+
+\subsection{Scénarios cibles : incident, livraison et réclamation}
+Les trois séquences suivantes ont été validées au niveau de la conception, mais leurs parcours complets ne font pas partie des résultats testés dans ce rapport. La figure~\ref{fig:seq-incident} prévoit la déclaration et le suivi d'un incident ; la figure~\ref{fig:seq-qr} représente la confirmation de livraison par QR ; la figure~\ref{fig:seq-reclamation} présente le traitement d'une réclamation. Les routes, les événements et les responsabilités précis figurant dans ces dessins devront être alignés avec les contrats et les services avant implémentation. Pour la livraison, le chauffeur devra scanner le code avec son compte et recueillir une preuve du destinataire ; le QR seul ne démontre pas la réception physique. Cette preuve n'apparaît pas encore explicitement dans le schéma fourni.
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=\textwidth,height=0.72\textheight,keepaspectratio]{images/sequence-incident-conception.png}
+\caption{Déclaration d'un incident : séquence cible validée, non vérifiée de bout en bout.}
+\label{fig:seq-incident}
+\end{figure}
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=\textwidth,height=0.72\textheight,keepaspectratio]{images/sequence-qr-conception.png}
+\caption{Confirmation de livraison par QR : séquence cible validée, preuve du destinataire à préciser.}
+\label{fig:seq-qr}
+\end{figure}
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=\textwidth,height=0.72\textheight,keepaspectratio]{images/sequence-reclamation-conception.png}
+\caption{Gestion d'une réclamation : séquence cible validée, non implémentée dans la démonstration actuelle.}
+\label{fig:seq-reclamation}
+\end{figure}
+
+\section{Modélisation statique}
+\subsection{Responsabilités des données}
+Identity \& Fleet est propriétaire des profils applicatifs, chauffeurs, véhicules et réservations. Shipment est propriétaire des demandes, offres, expéditions et affectations. Tracking ne conserve que la référence à l'identifiant de l'expédition, l'état technique de la mission et les mesures de position. Ce partage évite deux sources concurrentes pour l'affectation. Dans la démonstration actuelle, la mission et la dernière position résident uniquement en mémoire.
+
+\subsection{Diagramme de classes et modèle relationnel}
+Les classes du domaine Java incluent notamment \texttt{Utilisateur}, \texttt{Chauffeur}, \texttt{Vehicule} et \texttt{Reservation} dans Identity \& Fleet, ainsi que \texttt{ShipmentRequest}, \texttt{Offer}, \texttt{Shipment} et \texttt{EventOutbox} dans Shipment. Les relations entre services s'expriment par identifiants et appels API, sans clé étrangère entre leurs schémas. La figure~\ref{fig:classes} reproduit le modèle conceptuel validé avec Marouane. Elle contient des attributs et fonctions de la vision cible qui ne correspondent pas directement aux tables ou contrôleurs actuels. En particulier, le champ de mot de passe qu'elle montre n'est pas stocké par Identity \& Fleet : les identifiants d'authentification appartiennent à Keycloak. Le stockage GPS actuel en mémoire ne constitue pas une table PostgreSQL. \textit{[Ajouter un dictionnaire des colonnes réellement migrées pour distinguer le modèle conceptuel du modèle physique.]}
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=\textwidth,height=0.76\textheight,keepaspectratio]{images/classes-conception.png}
+\caption{Diagramme de classes conceptuel validé ; le modèle de persistance effectif diffère sur certains points.}
+\label{fig:classes}
+\end{figure}
+
+\section{Architecture de l'application}
+\subsection{Vue d'ensemble}
+La conception en cours distingue les responsabilités suivantes : \texttt{Identity \& Fleet} gère les profils et les ressources ; \texttt{Shipment} gère les demandes, offres, expéditions et affectations ; \texttt{Tracking \& Delivery} gère les missions et positions ; \texttt{Notification} est réservé aux messages destinés aux acteurs. La passerelle YARP dirige les appels HTTP. Keycloak émet les jetons d'accès. Les services Java sont développés avec Spring Boot, les services de suivi et la passerelle avec ASP.NET Core. Ce découpage est un choix de travail à confirmer dans la version finale du rapport.
+
+\begin{table}[htbp]
+\centering
+\caption{Composants intervenant dans le parcours local}
+\begin{tabularx}{\textwidth}{|p{3.5cm}|p{2.8cm}|X|}\hline
+\textbf{Composant} & \textbf{Technologie} & \textbf{Responsabilité dans le parcours} \\ \hline
+Identity \& Fleet & Spring Boot & Profils, chauffeurs, véhicules et réservation des ressources. \\ \hline
+Shipment & Spring Boot & Demandes, offres, expéditions et affectation de référence. \\ \hline
+Tracking \& Delivery & ASP.NET Core & Démarrage de mission et réception du premier POST GPS. \\ \hline
+Passerelle & YARP / .NET & Routage des appels API et première validation des jetons. \\ \hline
+Keycloak & Serveur OIDC & Émission des jetons utilisateur et de compte de service. \\ \hline
+\end{tabularx}
+\end{table}
+
+\subsection{Interactions synchrones}
+Shipment appelle Identity \& Fleet pour réserver le chauffeur et le véhicule au moment de l'acceptation d'une offre. Après l'affectation, le chauffeur appelle \texttt{POST /api/tracking/\{shipmentId\}/start}. Tracking utilise un compte de service pour demander à Shipment l'identité du chauffeur affecté et l'état de l'expédition. Si l'affectation correspond au sujet du jeton et que l'état autorise le départ, Tracking active la mission. Ensuite, \texttt{POST /api/tracking/\{shipmentId\}/positions} accepte la latitude, la longitude et \texttt{measuredAtUtc}. Chaque service revérifie les droits associés à ses ressources ; le contrôle à la passerelle ne le remplace pas.
+
+\subsection{Échanges de données et événements}
+Shipment reste propriétaire des données de l'expédition et de son affectation. Tracking référence l'identifiant de l'expédition sans copier l'agrégat complet. Dans la version de démonstration, la mission active et la dernière position sont conservées dans la mémoire du processus .NET. Une future persistance des positions est envisagée dans PostgreSQL/PostGIS, mais ni le schéma ni la politique de conservation ne sont encore finalisés. Côté Java, les événements associés à la création d'une demande et à l'acceptation d'une offre sont écrits dans une outbox, qu'un poller peut publier vers RabbitMQ. Une notification du chauffeur a été vérifiée de bout en bout avec le format actuellement publié. Ce format diffère encore de l'enveloppe d'événements proposée ; la consommation par Tracking reste à intégrer.
+
+\section{Sécurité}
+Les applications clientes utilisent des jetons Keycloak. Dans Shipment, le sujet \texttt{sub} du client doit correspondre au propriétaire de la demande lorsqu'il accepte une offre ; le transporteur ne peut pas créer une offre au nom d'un autre compte. Dans Tracking, le chauffeur doit posséder le rôle attendu et son \texttt{sub} doit correspondre au chauffeur affecté. Les appels internes Shipment--Fleet et Tracking--Shipment utilisent des comptes de service et des audiences adaptés. Les secrets de ces clients ne sont pas inclus dans le code source.
+
+\section{Déploiement de la démonstration}
+Les services de la vérification ont été lancés sur le poste de développement : Keycloak dans Docker, Identity \& Fleet et Shipment avec des bases H2 locales, puis Tracking et YARP comme processus .NET. Supabase est un environnement de données partagé du projet, mais la vérification décrite ici n'y a exécuté aucune opération. La figure~\ref{fig:deploiement-uml} présente l'architecture de déploiement simplifiée du projet ; elle inclut également les composants de la cible globale qui ne participent pas encore à cette vérification locale.
+
+\clearpage
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\textwidth,height=0.78\textheight,keepaspectratio]{images/deploiement-uml-fourni.jpeg}
+\caption{Diagramme de déploiement UML simplifié de LogiTrack, architecture cible.}
+\label{fig:deploiement-uml}
+\end{figure}
+\clearpage
+
+\section{Diagrammes complémentaires à produire}
+Les diagrammes de cas d'utilisation, de classes, de séquence et de déploiement sont intégrés ci-dessus. Il reste à produire un diagramme de composants distinct et, si nécessaire, un diagramme de déploiement limité aux processus effectivement démarrés lors de la démonstration. Les fichiers image reçus ne contiennent pas encore leurs sources PlantUML éditables ; celles-ci seront utiles pour corriger les routes et événements qui ont évolué.
+
+\section{Conclusion du chapitre}
+La conception relie les composants par des contrats HTTP et sépare l'authentification de la vérification de l'affectation. Les décisions encore ouvertes concernent notamment la persistance GPS, la fin de mission et la preuve de livraison.
+
+\chapter{Réalisation et validation}
+\section{Environnement de développement}
+\subsection{Environnement matériel}
+Chaque développeur travaille sur son propre ordinateur et synchronise son code par GitHub. Le test d'intégration décrit ci-dessous a été lancé sur le poste Windows de Mohamed Amine. \textit{[Renseigner séparément le système d'exploitation, le processeur et la mémoire vive des postes de Mohamed Amine et de Marouane après vérification.]}
+
+\subsection{Environnement logiciel}
+Le projet utilise Git, JDK 21 et le Maven Wrapper pour les services Java, .NET 10 pour les services .NET et YARP, Node.js 22 pour l'application web, Flutter pour l'application mobile et Docker Desktop pour Keycloak local. Les versions exactes des deux postes seront comparées avant la remise. Dans les essais décrits ici, les services Java utilisent H2 local ; ces tests ne modifient pas la base Supabase partagée.
+
+\begin{table}[htbp]
+\centering
+\caption{Outils employés dans l'assemblage local}
+\begin{tabularx}{\textwidth}{|p{3.3cm}|X|}\hline
+\textbf{Outil} & \textbf{Usage vérifié ou prévu} \\ \hline
+Git et GitHub & Développement en branches et revue des changements. \\ \hline
+JDK 21, Maven Wrapper & Compilation et tests des services Java. \\ \hline
+.NET 10 & Compilation des services .NET et de la passerelle YARP. \\ \hline
+Docker Desktop & Exécution de Keycloak et de sa base locale pour le test. \\ \hline
+H2 & Bases temporaires des services Java pendant le smoke test. \\ \hline
+\end{tabularx}
+\end{table}
+
+\section{Implémentation des services Java}
+\subsection{Identity \& Fleet : profils et réservation}
+Marouane a structuré le service autour des profils applicatifs, des transporteurs, des chauffeurs, des véhicules et des réservations. Les identifiants des comptes sont liés au sujet Keycloak ; les identifiants internes des ressources restent propres au service. \texttt{ReservationService} résout un chauffeur par son sujet Keycloak et un véhicule par son immatriculation, puis vérifie leur disponibilité avant de réserver les deux ressources pour une expédition. Le contrôle applicatif est complété par une contrainte d'unicité dans la base afin de refuser une réservation concurrente. Une opération de libération existe pour annuler une réservation active.
+
+\subsection{Shipment : demandes, offres et affectation}
+Le service Shipment gère la demande de transport, les offres et l'expédition issue de l'offre acceptée. Le client propriétaire seul peut accepter l'offre de sa demande ; un transporteur ne peut pas usurper l'identité du créateur d'une offre. L'acceptation vérifie l'état de la demande et de l'offre, évite une seconde expédition pour la même demande, puis appelle Identity \& Fleet pour réserver les ressources. En cas de refus de la réservation, la transaction Shipment est annulée. Le code prévoit aussi une tentative de libération Fleet lorsque la transaction Shipment échoue après la réservation ; cette compensation demeure imparfaite si la communication entre services tombe en panne.
+
+\subsection{Événements et migrations}
+Shipment écrit certains événements métier dans une table outbox pendant la transaction métier. Un traitement planifié lit ensuite les événements en attente et tente leur publication vers RabbitMQ. Ce mécanisme vise à éviter qu'une opération métier validée perde immédiatement son événement. Les migrations SQL de chaque service Java sont conservées avec son code. Le contrat détaillé des événements et la reprise en cas d'échec de publication nécessitent encore une validation d'intégration.
+
+\section{Implémentation des services .NET et de la passerelle}
+\subsection{Passerelle YARP}
+La passerelle dirige les routes des demandes et réservations vers les services Java, et celles du suivi vers Tracking. Elle vérifie les jetons sur les routes protégées, mais les services destinataires appliquent aussi leurs propres règles d'autorisation. Dans le parcours local, les appels métier Shipment et Tracking ont été exercés via YARP.
+
+\subsection{Tracking \& Delivery : mission et GPS}
+Le service Tracking démarre une mission après consultation de l'affectation détenue par Shipment. Le contrôleur \texttt{GpsPositionsController} expose ensuite la route POST de position. Il valide la présence des champs et les bornes des coordonnées, puis transmet la mesure à \texttt{GpsIngestionService}. Ce service recherche la mission active et compare le sujet du jeton au chauffeur affecté. \texttt{InMemoryGpsStore} conserve la dernière mesure de chaque expédition et refuse une date antérieure ou égale à celle déjà reçue. La réponse \texttt{204} indique l'acceptation ; les erreurs \texttt{400}, \texttt{403} et \texttt{409} indiquent respectivement une donnée invalide, un accès refusé ou une transition impossible.
+
+\subsection{Notification et applications clientes}
+Le service Notification possède une API privée de consultation et de lecture, avec des notifications conservées en mémoire. Le parcours protégé Shipment Java vers RabbitMQ puis Notification .NET a été vérifié : une affectation a généré une notification pour le chauffeur concerné, inaccessible à un autre compte. L'application Angular comporte désormais des écrans pour les demandes, les offres, le suivi de mission et les notifications, reliés aux routes YARP existantes. Sa compilation, sa navigation non authentifiée et la redirection vers Keycloak ont été vérifiées ; le parcours métier authentifié depuis le navigateur reste à exécuter. Flutter dispose encore d'une interface de connexion minimale.
+
+\section{Vérifications réalisées}
+La branche locale d'assemblage \texttt{feature/demo-integration-check} réunit plusieurs propositions afin d'en tester la compatibilité sans les fusionner à la place des revues individuelles. La solution .NET a compilé sans erreur ni avertissement. Les tests Java ont donné 5 tests réussis pour Identity \& Fleet et 16 pour Shipment. Le parcours local via YARP et Keycloak a vérifié la création d'une demande, l'offre, l'affectation, la réservation Fleet, puis le démarrage de mission. Pour le GPS, le test a obtenu \texttt{409} avant la mission, \texttt{403} pour un autre chauffeur, \texttt{400} pour une latitude invalide, \texttt{204} pour une position valide et \texttt{409} pour une mesure plus ancienne. Ces résultats décrivent l'assemblage local testé, et non une version déjà fusionnée dans \texttt{develop}.
+
+\begin{table}[htbp]
+\centering
+\caption{Vérifications des deux contributions et de leur intégration}
+\begin{tabularx}{\textwidth}{|p{3.1cm}|X|p{2.3cm}|}\hline
+\textbf{Périmètre} & \textbf{Vérification} & \textbf{Résultat} \\ \hline
+Identity \& Fleet (Java) & Tests automatisés du service & 5 réussis \\ \hline
+Shipment (Java) & Tests automatisés du service & 16 réussis \\ \hline
+Services .NET & Compilation de la solution assemblée & 0 erreur \\ \hline
+Java + .NET & Parcours demande, offre, réservation et démarrage via YARP & Réussi en local \\ \hline
+Tracking GPS & Contrôles d'accès, validation et ordre des mesures & Réussi en local \\ \hline
+\end{tabularx}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Résultats du parcours GPS via YARP et Keycloak local}
+\begin{tabularx}{\textwidth}{|X|p{2.4cm}|}\hline
+\textbf{Scénario} & \textbf{Code HTTP} \\ \hline
+Position avant le démarrage de la mission & 409 \\ \hline
+Position envoyée par un autre chauffeur & 403 \\ \hline
+Latitude hors intervalle & 400 \\ \hline
+Position du chauffeur affecté pendant la mission & 204 \\ \hline
+Mesure antérieure à la dernière position & 409 \\ \hline
+\end{tabularx}
+\end{table}
+
+\section{Bilan d'avancement pour la séance d'encadrement}
+Le tableau suivant sépare le code disponible, la preuve obtenue et le travail restant. Les essais cités ont été effectués sur une branche locale d'assemblage ; ils devront être répétés après la revue et la fusion des demandes de modification dans \texttt{develop}.
+
+\begin{table}[htbp]
+\centering
+\caption{État vérifié au 23 décembre 2026}
+\begin{tabularx}{\textwidth}{|p{3.1cm}|X|p{3.0cm}|}\hline
+\textbf{Fonction} & \textbf{Preuve actuelle} & \textbf{Suite} \\ \hline
+Demandes, offres, affectation & Tests Java : 5 réussis pour Fleet et 16 pour Shipment ; parcours protégé via YARP & Rejouer après fusion \\ \hline
+Mission et GPS & POST et GET de la dernière position testés via YARP ; contrôles \texttt{400}, \texttt{403}, \texttt{409}, \texttt{503} & Persistance et historique \\ \hline
+Suivi temps réel & SignalR \texttt{PositionUpdated} reçu par le chauffeur affecté dans un test local & Intégrer l'interface et vérifier le client \\ \hline
+Notifications & Outbox Shipment $\rightarrow$ RabbitMQ $\rightarrow$ Notification .NET vérifié avec Keycloak et séparation des comptes & Persistance et contrat final \\ \hline
+Interface Angular & Écrans métier compilés ; navigation et redirection Keycloak vérifiées & Parcours authentifié à tester \\ \hline
+Livraison QR & Type de jeton amorcé ; aucun parcours complet vérifié & Preuve et endpoint de confirmation \\ \hline
+\end{tabularx}
+\end{table}
+
+Pour la démonstration, le parcours recommandé commence par la connexion Keycloak, puis ouvre les écrans Demandes et offres, Suivi de mission et Notifications. Les services locaux répondent aux routes de santé via YARP. La création d'une demande, l'offre et l'affectation ont déjà été testées par API ; leur exécution depuis Angular reste à vérifier avec les comptes de rôle. En cas d'indisponibilité d'un service pendant la séance, les journaux et résultats datés des tests constituent une preuve de secours ; ils ne remplacent pas une validation complète depuis l'interface.
+
+\section{Limites et travaux suivants}
+La mémoire du processus ne constitue pas un stockage durable : le redémarrage efface la mission et la dernière position. Côté Java, la compensation de réservation après un échec tardif de Shipment demande encore une stratégie de reprise robuste ; l'écart entre le format actuellement publié par l'outbox et le contrat d'événements proposé doit être résolu. La lecture d'un historique et la confirmation de livraison par QR ne sont pas démontrées. La diffusion GPS via SignalR au chauffeur et la consommation d'un événement par Notification ont été testées séparément ; leur intégration complète avec les interfaces reste à vérifier. Il faudra également définir la réaction à une annulation ou une réaffectation, la conservation des positions et les droits de consultation. Après revue des branches par les deux développeurs, les tests devront être répétés sur le résultat intégré.
+
+\section{Interfaces à documenter}
+L'application web possède à présent un accueil métier et des pages Demandes et offres, Suivi de mission et Notifications. Les actions sont reliées aux routes existantes et deviennent disponibles selon le rôle du compte connecté. La figure~\ref{fig:accueil-angular} montre l'accueil public réellement affiché dans Angular ; la carte de trajet qu'il contient est illustrative et ne représente pas une position GPS reçue.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth,height=0.38\textheight,keepaspectratio]{images/accueil-logitrack.png}
+\caption{Accueil de l'application web LogiTrack, avant connexion.}
+\label{fig:accueil-angular}
+\end{figure}
+
+\textit{[Insérer une capture de chaque écran métier après vérification du parcours authentifié ; ajouter ensuite les captures Flutter réellement fonctionnelles, avec légende.]}
+
+\section{Conclusion du chapitre}
+La démonstration locale vérifie la chaîne commune : traitement des demandes et des offres en Java, réservation des ressources, contrôle de l'affectation puis acceptation conditionnelle d'une mesure GPS en .NET. Elle constitue une étape intermédiaire vers une application intégrée, persistante et consultable par les participants autorisés.
+
+\chapter*{Conclusion provisoire}
+\addcontentsline{toc}{chapter}{Conclusion provisoire}
+Le projet LogiTrack dispose d'un parcours local vérifié depuis la demande de transport jusqu'à l'envoi d'une position GPS par le chauffeur affecté. Les services Java gèrent les profils, la flotte, les demandes, les offres et l'affectation ; les composants .NET assurent le routage et le démarrage du suivi. Le contrôle de l'affectation au moment du départ et l'authentification Keycloak relient ces deux contributions. Le résultat actuel reste limité par le stockage GPS en mémoire, les risques de reprise de réservation et les fonctionnalités non encore intégrées, notamment la livraison par QR, la persistance et les interfaces complètes. La diffusion GPS au chauffeur et la notification d'affectation ont été vérifiées séparément. La conclusion définitive sera rédigée après l'intégration des branches, les essais complets et la validation des choix ouverts avec le binôme.
+
+\chapter*{Références et annexes à compléter}
+\addcontentsline{toc}{chapter}{Références et annexes à compléter}
+\textit{[Ajouter les références bibliographiques et web effectivement consultées. Joindre en annexe les extraits de contrats API et les captures de tests utiles. Le guide Word fourni sert de modèle de structure et de mise en forme ; il ne décrit pas les résultats de LogiTrack.]}
+
+\end{document}

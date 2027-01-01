@@ -1,0 +1,9 @@
+:host { display: block; }
+.admin-login-gate { width: min(620px, 100%); margin: clamp(42px, 10vh, 110px) auto; padding: clamp(28px, 6vw, 52px); display: grid; justify-items: start; background: #fff; border: 1px solid #dce5e9; border-radius: 20px; box-shadow: 0 18px 50px #10344712; }
+.admin-login-mark { width: 52px; height: 52px; margin-bottom: 25px; display: grid; place-items: center; border-radius: 15px; background: #58d9c1; color: #0c2635; font-size: 20px; font-weight: 850; }
+.admin-login-gate h1 { max-width: 500px; margin: 0; color: #102f42; font-size: clamp(28px, 5vw, 40px); line-height: 1.1; letter-spacing: -.04em; }
+.admin-login-gate > p:not(.eyebrow) { max-width: 480px; margin: 13px 0 22px; color: #617885; line-height: 1.6; }
+.admin-login-gate > button { padding: 13px 18px; border: 0; border-radius: 10px; background: #087b71; color: #fff; font: inherit; font-weight: 750; cursor: pointer; }
+.admin-login-gate > button.quiet { border: 1px solid #d8e4e8; background: #f2f7f8; color: #075e56; }
+.admin-login-gate > small { margin-top: 17px; color: #82959d; }
+.admin-login-gate.denied .admin-login-mark { background: #fff0e1; color: #9b5b21; }

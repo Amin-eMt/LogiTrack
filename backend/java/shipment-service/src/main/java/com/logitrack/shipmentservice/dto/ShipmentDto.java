@@ -7,11 +7,20 @@ public class ShipmentDto {
 
     private UUID id;
     private UUID requestId;
+    private UUID acceptedOfferId;
     private String driverUserId;
     private String vehiclePlate;
     private String status;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+
+    public UUID getAcceptedOfferId() {
+        return acceptedOfferId;
+    }
+
+    public void setAcceptedOfferId(UUID acceptedOfferId) {
+        this.acceptedOfferId = acceptedOfferId;
+    }
 
     public UUID getId() {
         return id;

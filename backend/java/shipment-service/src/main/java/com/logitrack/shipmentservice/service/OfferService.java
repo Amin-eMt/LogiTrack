@@ -1,10 +1,13 @@
 package com.logitrack.shipmentservice.service;
 
+import com.logitrack.shipmentservice.client.FleetReservationClient;
 import com.logitrack.shipmentservice.domain.Offer;
 import com.logitrack.shipmentservice.domain.Offer.Status;
 import com.logitrack.shipmentservice.domain.ShipmentRequest;
 import com.logitrack.shipmentservice.dto.CreateOfferDto;
 import com.logitrack.shipmentservice.dto.OfferDto;
+import com.logitrack.shipmentservice.exception.ResourceConflictException;
+import com.logitrack.shipmentservice.exception.ResourceNotFoundException;
 import com.logitrack.shipmentservice.repository.OfferRepository;
 import com.logitrack.shipmentservice.repository.ShipmentRequestRepository;
 
@@ -21,17 +24,33 @@ public class OfferService {
 
     private final OfferRepository offerRepository;
     private final ShipmentRequestRepository requestRepository;
+    private final FleetReservationClient fleetReservationClient;
 
     public OfferService(OfferRepository offerRepository,
-            ShipmentRequestRepository requestRepository) {
+            ShipmentRequestRepository requestRepository,
+            FleetReservationClient fleetReservationClient) {
         this.offerRepository = offerRepository;
         this.requestRepository = requestRepository;
+        this.fleetReservationClient = fleetReservationClient;
     }
 
     @Transactional
     public OfferDto create(CreateOfferDto dto) {
         ShipmentRequest request = requestRepository.findById(UUID.fromString(dto.getRequestId()))
-                .orElseThrow(() -> new IllegalArgumentException("Shipment request not found: " + dto.getRequestId()));
+                .orElseThrow(() -> new ResourceNotFoundException("Shipment request not found: " + dto.getRequestId()));
+
+        // Refuse a proposal before it becomes visible to a client if its carrier
+        // has not registered exactly one available vehicle in Fleet.
+        var vehicle = fleetReservationClient.vehicleDetailsForCarrier(dto.getCarrierUserId());
+        if (vehicle == null || vehicle.vehiclePlate() == null || vehicle.vehiclePlate().isBlank()) {
+            throw new ResourceConflictException(
+                    "Le transporteur doit enregistrer un véhicule Fleet disponible avant de proposer une offre.");
+        }
+        if (request.getWeightKg() == null || request.getWeightKg() <= 0
+                || vehicle.capacityKg() == null || vehicle.capacityKg() < request.getWeightKg()) {
+            throw new ResourceConflictException(
+                    "La capacité du véhicule est insuffisante pour le poids de la marchandise.");
+        }
 
         Offer offer = new Offer(dto.getCarrierUserId(), request, dto.getPrice(),
                 dto.getEstimatedDeliveryDays());
@@ -51,7 +70,16 @@ public class OfferService {
     @Transactional(readOnly = true)
     public OfferDto findById(UUID id) {
         Offer offer = offerRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Offer not found: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("Offer not found: " + id));
+        return toDto(offer);
+    }
+
+    /** Retourne l'offre en vérifiant qu'elle appartient bien à la demande du chemin (404 sinon). */
+    @Transactional(readOnly = true)
+    public OfferDto findOwnedByRequest(UUID requestId, UUID offerId) {
+        Offer offer = offerRepository.findOwnedByRequest(requestId, offerId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Offer " + offerId + " does not belong to request " + requestId));
         return toDto(offer);
     }
 

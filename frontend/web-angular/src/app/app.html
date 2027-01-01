@@ -1,12 +1,70 @@
-<main>
-  <h1>LogiTrack</h1>
-  @if (auth.error()) { <p role="alert">{{ auth.error() }}</p> }
-  @if (auth.authenticated()) {
-    <p>Connexion réussie.</p>
-    <button type="button" (click)="checkApi()">Vérifier la passerelle</button>
-    <button type="button" (click)="auth.logout()">Se déconnecter</button>
-    <p>{{ apiStatus() }}</p>
-  } @else {
-    <button type="button" (click)="auth.login()">Se connecter</button>
-  }
-</main>
+<svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="icon-home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10h-6v-6H9v6H3z"/></symbol>
+  <symbol id="icon-accounts" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21v-2a7 7 0 0 1 14 0v2M16 4a4 4 0 0 1 0 8M18 15a6 6 0 0 1 4 6"/></symbol>
+  <symbol id="icon-review" viewBox="0 0 24 24"><path d="M4 4h16v16H4zM8 8h8M8 12h8M8 16h5"/></symbol>
+  <symbol id="icon-profile" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+</svg>
+<div class="shell">
+  <aside class="sidebar">
+    <button class="brandmark" (click)="navigate('home')" aria-label="LogiTrack, tableau de bord">
+      <span class="brand-icon"><svg viewBox="0 0 36 36" aria-hidden="true"><path d="M8 7v20h18"/><circle cx="27" cy="27" r="3"/><circle cx="8" cy="7" r="3"/></svg></span>
+      <span class="brand-name">logi<span class="brand-accent">track</span><small>Administration</small></span>
+    </button>
+    @if (auth.actor()?.admin) {
+      <div class="nav-caption">CONSOLE ADMIN</div>
+      <nav aria-label="Navigation administration">
+        <button class="nav-item" [class.active]="section() === 'home'" [attr.aria-current]="section() === 'home' ? 'page' : null" (click)="navigate('home')">
+          <svg class="ui-icon" aria-hidden="true"><use href="#icon-home"/></svg>Tableau de bord
+        </button>
+        <button class="nav-item" [class.active]="section() === 'accounts'" [attr.aria-current]="section() === 'accounts' ? 'page' : null" (click)="navigate('accounts')">
+          <svg class="ui-icon" aria-hidden="true"><use href="#icon-accounts"/></svg>Gestion des comptes
+        </button>
+        <button class="nav-item" [class.active]="section() === 'reviews'" [attr.aria-current]="section() === 'reviews' ? 'page' : null" (click)="navigate('reviews')">
+          <svg class="ui-icon" aria-hidden="true"><use href="#icon-review"/></svg>Dossiers transporteurs
+        </button>
+        <button class="nav-item" [class.active]="section() === 'profile'" [attr.aria-current]="section() === 'profile' ? 'page' : null" (click)="navigate('profile')">
+          <svg class="ui-icon" aria-hidden="true"><use href="#icon-profile"/></svg>Mon profil
+        </button>
+      </nav>
+    }
+    <div class="sidebar-footer"><span class="status-dot"></span> LogiTrack <small>Console d’administration</small></div>
+  </aside>
+  <div class="workspace">
+    <header class="topbar">
+      <div><span class="eyebrow">LOGITRACK · ADMINISTRATION</span><p>{{ auth.authenticated() ? 'Console de gestion' : 'Accès administrateur' }}</p></div>
+      @if (auth.authenticated()) {
+        <div class="account-actions"><div class="account-identity"><strong>{{ auth.actor()?.name }}</strong><small>{{ auth.actor()?.admin ? 'Administrateur' : 'Accès non autorisé' }}</small></div>
+          <button class="quiet" (click)="auth.logout()">Déconnexion</button></div>
+      }
+    </header>
+    <main>
+      @if (auth.error() && loginAttempted()) { <p role="alert">{{ auth.error() }}</p> }
+      @if (!auth.authenticated()) {
+        <section class="admin-login-gate">
+          <div class="admin-login-mark" aria-hidden="true">LT</div>
+          <p class="eyebrow">ESPACE SÉCURISÉ</p>
+          <h1>Console d’administration</h1>
+          <p>Connectez-vous avec le compte administrateur LogiTrack pour consulter les indicateurs et gérer les comptes.</p>
+          <button (click)="login()">Se connecter en tant qu’administrateur</button>
+          <small>L’accès est réservé aux comptes auxquels le rôle admin a été attribué.</small>
+        </section>
+      } @else if (!auth.actor()?.admin) {
+        <section class="admin-login-gate denied" role="alert">
+          <div class="admin-login-mark" aria-hidden="true">!</div>
+          <p class="eyebrow">ACCÈS REFUSÉ</p>
+          <h1>Cette console est réservée à l’administration</h1>
+          <p>Utilisez l’application mobile LogiTrack pour les parcours expéditeur et transporteur.</p>
+          <button class="quiet" (click)="auth.logout()">Changer de compte</button>
+        </section>
+      } @else if (section() === 'home') {
+        <app-admin-dashboard (manageAccounts)="navigate('accounts')" />
+      } @else if (section() === 'reviews') {
+        <app-carrier-reviews />
+      } @else if (section() === 'profile') {
+        <app-admin-profile />
+      } @else {
+        <app-accounts />
+      }
+    </main>
+  </div>
+</div>

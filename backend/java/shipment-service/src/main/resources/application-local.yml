@@ -1,7 +1,8 @@
 spring:
-  # Profil LOCAL : H2 embarqué, aucune infrastructure externe requise.
+  # Profil LOCAL : H2 persistant sur disque pour conserver demandes et offres
+  # après le redémarrage du service. Les fichiers sont exclus de Git.
   datasource:
-    url: jdbc:h2:mem:logitrack;DB_CLOSE_DELAY=-1;MODE=PostgreSQL
+    url: jdbc:h2:file:./data/shipment;DB_CLOSE_ON_EXIT=FALSE;DATABASE_TO_LOWER=TRUE;MODE=PostgreSQL;INIT=CREATE SCHEMA IF NOT EXISTS shipment
     username: sa
     password:
     driver-class-name: org.h2.Driver
