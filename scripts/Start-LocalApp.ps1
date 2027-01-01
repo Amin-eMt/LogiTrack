@@ -95,7 +95,9 @@ try {
         }
     }
     $issuer = 'http://localhost:8180/realms/logitrack'
-    $discovery = Invoke-RestMethod -Uri "$issuer/.well-known/openid-configuration" -TimeoutSec 10
+    # Probe the IPv4-published Docker port directly; the token issuer remains
+    # the canonical localhost URL expected in issued JWTs.
+    $discovery = Invoke-RestMethod -Uri "http://127.0.0.1:8180/realms/logitrack/.well-known/openid-configuration" -TimeoutSec 10
     if ($discovery.issuer -ne $issuer) { throw 'Keycloak logitrack est indisponible.' }
     $rabbit = if ($DockerJava) {
         @{ RABBITMQ_USERNAME = 'shipment-demo'; RABBITMQ_PASSWORD = 'local-demo-only' }
@@ -170,9 +172,9 @@ try {
     $gateway.ASPNETCORE_URLS = 'http://localhost:5000'
     # The host gateway cannot resolve Java's Docker DNS names.
     $gateway['ReverseProxy__Clusters__identity-fleet__Destinations__service__Address'] =
-        if ($DockerJava) { 'http://localhost:18081/' } else { 'http://localhost:8081/' }
+        if ($DockerJava) { 'http://127.0.0.1:18081/' } else { 'http://127.0.0.1:8081/' }
     $gateway.ReverseProxy__Clusters__shipment__Destinations__service__Address =
-        if ($DockerJava) { 'http://localhost:18082/' } else { 'http://localhost:8082/' }
+        if ($DockerJava) { 'http://127.0.0.1:18082/' } else { 'http://127.0.0.1:8082/' }
     Start-Api 'gateway' (Get-Command dotnet).Source `
         @((Join-Path $root 'backend/dotnet/gateway/bin/Debug/net10.0/Gateway.dll')) `
         $gateway 'http://localhost:5000/health'
