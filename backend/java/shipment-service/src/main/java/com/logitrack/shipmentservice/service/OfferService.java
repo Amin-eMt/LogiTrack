@@ -1,10 +1,12 @@
 package com.logitrack.shipmentservice.service;
 
+import com.logitrack.shipmentservice.client.FleetReservationClient;
 import com.logitrack.shipmentservice.domain.Offer;
 import com.logitrack.shipmentservice.domain.Offer.Status;
 import com.logitrack.shipmentservice.domain.ShipmentRequest;
 import com.logitrack.shipmentservice.dto.CreateOfferDto;
 import com.logitrack.shipmentservice.dto.OfferDto;
+import com.logitrack.shipmentservice.exception.ResourceConflictException;
 import com.logitrack.shipmentservice.exception.ResourceNotFoundException;
 import com.logitrack.shipmentservice.repository.OfferRepository;
 import com.logitrack.shipmentservice.repository.ShipmentRequestRepository;
@@ -22,17 +24,28 @@ public class OfferService {
 
     private final OfferRepository offerRepository;
     private final ShipmentRequestRepository requestRepository;
+    private final FleetReservationClient fleetReservationClient;
 
     public OfferService(OfferRepository offerRepository,
-            ShipmentRequestRepository requestRepository) {
+            ShipmentRequestRepository requestRepository,
+            FleetReservationClient fleetReservationClient) {
         this.offerRepository = offerRepository;
         this.requestRepository = requestRepository;
+        this.fleetReservationClient = fleetReservationClient;
     }
 
     @Transactional
     public OfferDto create(CreateOfferDto dto) {
         ShipmentRequest request = requestRepository.findById(UUID.fromString(dto.getRequestId()))
                 .orElseThrow(() -> new ResourceNotFoundException("Shipment request not found: " + dto.getRequestId()));
+
+        // Refuse a proposal before it becomes visible to a client if its carrier
+        // has not registered exactly one available vehicle in Fleet.
+        String vehiclePlate = fleetReservationClient.vehiclePlateForCarrier(dto.getCarrierUserId());
+        if (vehiclePlate == null || vehiclePlate.isBlank()) {
+            throw new ResourceConflictException(
+                    "Le transporteur doit enregistrer un véhicule Fleet disponible avant de proposer une offre.");
+        }
 
         Offer offer = new Offer(dto.getCarrierUserId(), request, dto.getPrice(),
                 dto.getEstimatedDeliveryDays());

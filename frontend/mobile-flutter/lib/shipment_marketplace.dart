@@ -180,12 +180,35 @@ class _ShipmentMarketplaceState extends State<ShipmentMarketplace> {
             method == 'POST' &&
             path.startsWith('/api/shipments/offers/') &&
             path.endsWith('/accept');
+        String? conflictMessage;
+        if (response.statusCode == HttpStatus.conflict && isAcceptingOffer) {
+          try {
+            final payload = jsonDecode(text);
+            final message = payload is Map<String, dynamic>
+                ? payload['message'] as String?
+                : null;
+            if (message?.contains('véhicule disponible') == true ||
+                message?.contains('véhicule Fleet') == true) {
+              conflictMessage =
+                  'Cette offre ne peut pas être attribuée : le transporteur doit finaliser son profil Fleet et enregistrer un véhicule disponible. Demandez-lui de republier son offre après cette étape.';
+            } else if (message?.contains('capacité') == true) {
+              conflictMessage =
+                  'Le véhicule proposé ne peut pas transporter le poids indiqué. L’offre est restée en attente; choisissez une autre proposition.';
+            } else if (message?.contains('réservé') == true) {
+              conflictMessage =
+                  'Le véhicule ou le transporteur est déjà affecté à une autre mission. Actualisez les offres ou choisissez un autre transporteur.';
+            }
+          } on FormatException {
+            // Keep the standard conflict message when the server body is not JSON.
+          }
+        }
         throw ApiFailure(
           response.statusCode,
           messageOverride:
-              response.statusCode == HttpStatus.conflict && isAcceptingOffer
-              ? 'Impossible d’accepter cette offre : le transporteur doit d’abord compléter son profil Fleet et enregistrer un véhicule disponible. La demande et l’offre sont restées inchangées.'
-              : null,
+              conflictMessage ??
+              (response.statusCode == HttpStatus.conflict && isAcceptingOffer
+                  ? 'Impossible d’accepter cette offre dans l’état actuel. Actualisez les offres puis réessayez.'
+                  : null),
         );
       }
       return text.isEmpty ? null : jsonDecode(text);
