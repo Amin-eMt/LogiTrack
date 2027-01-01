@@ -54,7 +54,11 @@ void main() {
           of: find.text('Joindre permis / justificatif'),
           matching: find.byType(OutlinedButton),
         );
-        await tester.ensureVisible(documentButton);
+        await tester.scrollUntilVisible(
+          documentButton,
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
         await tester.tap(documentButton);
         await tester.pumpAndSettle();
       }
