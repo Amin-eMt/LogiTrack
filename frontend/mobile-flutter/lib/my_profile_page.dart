@@ -35,6 +35,8 @@ class _MyProfilePageState extends State<MyProfilePage> {
   final _capacity = TextEditingController();
   String _accessToken = '';
   String _email = '';
+  String _loadedPlate = '';
+  int? _loadedCapacity;
   bool _loading = true;
   bool _saving = false;
   String? _error;
@@ -130,6 +132,8 @@ class _MyProfilePageState extends State<MyProfilePage> {
       if (widget.isCarrier) {
         _plate.text = '${result['immatriculation'] ?? ''}';
         _capacity.text = '${result['capaciteKg'] ?? ''}';
+        _loadedPlate = _plate.text.trim().toUpperCase();
+        _loadedCapacity = int.tryParse(_capacity.text.trim());
       }
     } on ApiFailure catch (failure) {
       if (mounted) setState(() => _error = failure.message);
@@ -172,18 +176,34 @@ class _MyProfilePageState extends State<MyProfilePage> {
       _notice = null;
     });
     try {
+      final vehicleChanged =
+          widget.isCarrier &&
+          (_plate.text.trim().toUpperCase() != _loadedPlate ||
+              capacity != _loadedCapacity);
       final payload = <String, dynamic>{
         'prenom': _firstName.text.trim(),
         'nom': _lastName.text.trim(),
-        if (widget.isCarrier) ...{
+        // Do not send an unchanged vehicle with a name-only update. Fleet
+        // correctly rejects vehicle edits while it is reserved by a mission.
+        if (vehicleChanged) ...{
           'immatriculation': _plate.text.trim(),
           'capaciteKg': capacity,
         },
       };
       await _request('PUT', body: jsonEncode(payload));
+      if (vehicleChanged) {
+        _loadedPlate = _plate.text.trim().toUpperCase();
+        _loadedCapacity = capacity;
+      }
       if (mounted) setState(() => _notice = 'Votre profil a été mis à jour.');
     } on ApiFailure catch (failure) {
-      if (mounted) setState(() => _error = failure.message);
+      if (mounted) {
+        setState(
+          () => _error = failure.status == HttpStatus.conflict
+              ? 'Le véhicule est réservé par une mission active. Modifiez-le après la fin de la mission.'
+              : failure.message,
+        );
+      }
     } on SocketException {
       if (mounted) {
         setState(() => _error = 'Connexion au service de profil impossible.');
