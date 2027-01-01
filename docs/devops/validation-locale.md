@@ -29,3 +29,18 @@ Cette pile vérifie les routes de santé. Le parcours métier avec Keycloak,
 RabbitMQ, les réservations et SignalR demande la pile de démonstration complète.
 Le pipeline Azure contient les étapes de construction et de contrôle de santé.
 Son exécution sur Azure reste à valider après publication de la branche.
+
+## Nouvelle validation du 1er janvier 2027
+
+Version intégrée localement dans la branche DevOps au commit `4ea1733`,
+avec les changements du commit `b91a2ce`.
+
+- Construction Docker des six images réussie.
+- Démarrage de la pile de santé réussi.
+- Premier contrôle Fleet et Shipment en HTTP 502 pendant le démarrage de Spring Boot.
+- Deuxième contrôle des cinq routes en HTTP 200.
+- Arrêt de la pile de santé effectué après le contrôle.
+- Syntaxe YAML Azure et configuration Compose vérifiées localement.
+
+Cette validation ne couvre pas le parcours métier complet. Une exécution
+Azure Pipelines reste à réaliser sur le dépôt connecté.
