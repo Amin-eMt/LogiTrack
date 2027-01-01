@@ -1,0 +1,34 @@
+# HTTP health smoke only. No business traffic or external infrastructure.
+services:
+  identity-fleet:
+    environment:
+      SPRING_PROFILES_ACTIVE: local
+      SERVER_PORT: 8081
+  shipment:
+    environment:
+      SPRING_PROFILES_ACTIVE: local
+      SERVER_PORT: 8082
+  gateway:
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      Keycloak__Authority: http://localhost:8180/realms/logitrack
+      Keycloak__Audience: logitrack-dotnet-api
+      ReverseProxy__Clusters__tracking__Destinations__local__Address: http://tracking:8080/
+      ReverseProxy__Clusters__notifications__Destinations__local__Address: http://notifications:8080/
+      ReverseProxy__Clusters__identity-fleet__Destinations__service__Address: http://identity-fleet:8081/
+      ReverseProxy__Clusters__identity-fleet__Destinations__local__Address: http://identity-fleet:8081/
+      ReverseProxy__Clusters__shipment__Destinations__service__Address: http://shipment:8082/
+      ReverseProxy__Clusters__shipment__Destinations__local__Address: http://shipment:8082/
+    ports:
+      - "127.0.0.1:15000:8080"
+  tracking:
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      Keycloak__Authority: http://localhost:8180/realms/logitrack
+      Keycloak__Audience: logitrack-dotnet-api
+      Shipment__BaseUrl: http://shipment:8082
+  notifications:
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      Keycloak__Authority: http://localhost:8180/realms/logitrack
+      Keycloak__Audience: logitrack-dotnet-api

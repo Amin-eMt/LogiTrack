@@ -1,0 +1,74 @@
+trigger:
+  branches:
+    include: [develop, main, feature/*]
+pr:
+  branches:
+    include: [develop, main]
+
+pool:
+  vmImage: ubuntu-24.04
+
+stages:
+- stage: Validate
+  jobs:
+  - job: Java
+    strategy:
+      matrix:
+        Fleet:
+          service: identity-fleet-service
+        Shipment:
+          service: shipment-service
+    steps:
+    - task: JavaToolInstaller@0
+      inputs:
+        versionSpec: '21'
+        jdkArchitectureOption: x64
+        jdkSourceOption: PreInstalled
+    - script: mvn -B -f backend/java/$(service)/pom.xml verify -Dspring.profiles.active=local -Dsecurity.oauth2.enabled=false
+      displayName: Maven verify
+    - task: PublishTestResults@2
+      condition: succeededOrFailed()
+      inputs:
+        testResultsFormat: JUnit
+        testResultsFiles: 'backend/java/$(service)/target/surefire-reports/TEST-*.xml'
+        testRunTitle: '$(service)'
+  - job: DotNet
+    steps:
+    - task: UseDotNet@2
+      inputs:
+        packageType: sdk
+        version: '10.0.x'
+    - script: dotnet build backend/dotnet/LogiTrack.DotNet.slnx --configuration Release
+      displayName: Build .NET
+    - script: dotnet run --project backend/dotnet/notification-store-smoke --configuration Release
+      displayName: Verify notification store
+  - job: Angular
+    steps:
+    - task: NodeTool@0
+      inputs:
+        versionSpec: '22.20.0'
+    - script: npm ci
+      workingDirectory: frontend/web-angular
+    - script: npm run build
+      workingDirectory: frontend/web-angular
+- stage: Containers
+  dependsOn: Validate
+  jobs:
+  - job: DockerBuild
+    steps:
+    - script: docker compose -f docker-compose.devops.yml build
+      displayName: Build application images
+    - script: docker compose -f docker-compose.devops.yml -f docker-compose.health.yml up -d --no-build
+      displayName: Start isolated health stack
+    - script: |
+        for attempt in $(seq 1 30); do
+          if python3 scripts/monitor-health.py --gateway http://127.0.0.1:15000; then
+            exit 0
+          fi
+          sleep 5
+        done
+        exit 1
+      displayName: Verify HTTP health routes
+    - script: docker compose -f docker-compose.devops.yml -f docker-compose.health.yml down
+      condition: always()
+      displayName: Stop health stack
