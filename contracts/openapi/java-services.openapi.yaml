@@ -443,6 +443,27 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '403': { description: Rôle tracking-service requis }
+  /api/reservations/vehicle-by-carrier/{carrierUserId}:
+    get:
+      tags: [Réservations]
+      operationId: getAvailableVehicleForCarrier
+      summary: Retourne le véhicule disponible et sa capacité pour valider une offre
+      description: Endpoint interne utilisé par Shipment ; rôle realm tracking-service requis.
+      parameters:
+        - name: carrierUserId
+          in: path
+          required: true
+          schema: { type: string }
+          description: sub Keycloak du transporteur
+      responses:
+        '200':
+          description: Véhicule unique et disponible du transporteur
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CarrierVehicle' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '403': { description: Rôle tracking-service requis }
   /api/reservations/{shipmentId}:
     get:
       tags: [Réservations]
@@ -746,6 +767,13 @@ components:
         vehiclePlate: { type: string, description: = immatriculation du véhicule }
         weightKg: { type: integer, minimum: 1, description: Poids de la demande persistée }
       required: [shipmentId, driverUserId, vehiclePlate, carrierUserId, weightKg]
+
+    CarrierVehicle:
+      type: object
+      properties:
+        vehiclePlate: { type: string }
+        capacityKg: { type: integer, minimum: 1 }
+      required: [vehiclePlate, capacityKg]
 
     ShipmentRequestDto:
       type: object

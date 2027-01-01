@@ -77,6 +77,8 @@ class FleetReservationRollbackTest {
         offer.setCarrierUserId("carrier-" + client);
         offer.setPrice(new BigDecimal("100.00"));
         offer.setEstimatedDeliveryDays(1);
+        Mockito.when(fleet.vehicleDetailsForCarrier("carrier-" + client))
+                .thenReturn(new FleetReservationClient.VehicleDetails(plate, 1000));
         var createdOffer = offers.create(offer);
 
         AcceptOfferDto acceptance = new AcceptOfferDto();

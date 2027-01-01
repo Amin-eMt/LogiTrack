@@ -64,6 +64,11 @@ public class FleetClientConfig {
             }
 
             @Override
+            public VehicleDetails vehicleDetailsForCarrier(String carrierUserId) {
+                return new VehicleDetails("LOCAL-TEST", Integer.MAX_VALUE);
+            }
+
+            @Override
             public UUID reserve(UUID shipmentId, String driverUserId, String vehiclePlate, String carrierUserId, int weightKg) {
                 log.info("Fleet reservation disabled: skip driver/vehicle reservation for shipment {}", shipmentId);
                 return UUID.randomUUID();

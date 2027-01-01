@@ -31,6 +31,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 
 @WebMvcTest({ReservationController.class, CarrierOnboardingController.class})
 @AutoConfigureMockMvc
@@ -92,9 +93,12 @@ class ReservationAuthorizationTest {
         String vehicleUrl = "/api/reservations/vehicle-by-carrier/carrier-sub";
         mvc.perform(get(vehicleUrl).header("Authorization", "Bearer client-token"))
                 .andExpect(status().isForbidden());
-        when(reservationService.vehiclePlateForCarrier("carrier-sub")).thenReturn("PLATE");
+        when(reservationService.vehicleForCarrier("carrier-sub"))
+                .thenReturn(new ReservationService.CarrierVehicle("PLATE", 1000));
         mvc.perform(get(vehicleUrl).header("Authorization", "Bearer service-token"))
-                .andExpect(status().isOk());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.vehiclePlate").value("PLATE"))
+                .andExpect(jsonPath("$.capacityKg").value(1000));
     }
 
     @Test

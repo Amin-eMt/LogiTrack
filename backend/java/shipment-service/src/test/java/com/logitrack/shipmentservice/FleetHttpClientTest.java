@@ -20,9 +20,21 @@ class FleetHttpClientTest {
         var builder = RestClient.builder();
         var server = MockRestServiceServer.bindTo(builder).build();
         server.expect(requestTo("http://fleet/api/reservations/vehicle-by-carrier/carrier-sub"))
-                .andRespond(withSuccess("{\"vehiclePlate\":\"PLATE-1\"}", MediaType.APPLICATION_JSON));
+                .andRespond(withSuccess("{\"vehiclePlate\":\"PLATE-1\",\"capacityKg\":250}", MediaType.APPLICATION_JSON));
         var client = new HttpFleetReservationClient(builder.build(), "http://fleet");
         assertThat(client.vehiclePlateForCarrier("carrier-sub")).isEqualTo("PLATE-1");
+        server.verify();
+    }
+
+    @Test
+    void resolvesCarrierVehicleCapacityFromFleet() {
+        var builder = RestClient.builder();
+        var server = MockRestServiceServer.bindTo(builder).build();
+        server.expect(requestTo("http://fleet/api/reservations/vehicle-by-carrier/carrier-sub"))
+                .andRespond(withSuccess("{\"vehiclePlate\":\"PLATE-1\",\"capacityKg\":250}", MediaType.APPLICATION_JSON));
+        var client = new HttpFleetReservationClient(builder.build(), "http://fleet");
+        assertThat(client.vehicleDetailsForCarrier("carrier-sub"))
+                .isEqualTo(new com.logitrack.shipmentservice.client.FleetReservationClient.VehicleDetails("PLATE-1", 250));
         server.verify();
     }
 

@@ -30,6 +30,7 @@ import java.util.UUID;
  */
 @Service
 public class ReservationService {
+    public record CarrierVehicle(String vehiclePlate, Integer capacityKg) { }
 
     private final TransporteurRepository transporteurRepository;
     private final ReservationRepository reservationRepository;
@@ -154,6 +155,12 @@ public class ReservationService {
     /** Résout le véhicule unique du transporteur pour Shipment. La réservation vérifie ensuite sa disponibilité. */
     @Transactional(readOnly = true)
     public String vehiclePlateForCarrier(String carrierUserId) {
+        return vehicleForCarrier(carrierUserId).vehiclePlate();
+    }
+
+    /** Retourne les caractéristiques du véhicule disponible pour valider une offre avant publication. */
+    @Transactional(readOnly = true)
+    public CarrierVehicle vehicleForCarrier(String carrierUserId) {
         Utilisateur user = utilisateurRepository.findByKeycloakSub(carrierUserId)
                 .filter(u -> u.getRole() == Utilisateur.Role.TRANSPORTEUR)
                 .orElseThrow(() -> new ResourceNotFoundException("Profil transporteur introuvable"));
@@ -163,7 +170,8 @@ public class ReservationService {
         if (vehicles.size() != 1 || !Boolean.TRUE.equals(vehicles.get(0).getDisponible())) {
             throw new ResourceConflictException("Le transporteur doit posséder un unique véhicule disponible");
         }
-        return vehicles.get(0).getImmatriculation();
+        Vehicule vehicle = vehicles.get(0);
+        return new CarrierVehicle(vehicle.getImmatriculation(), vehicle.getCapaciteKg());
     }
 
     @Transactional

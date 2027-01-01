@@ -41,10 +41,15 @@ public class OfferService {
 
         // Refuse a proposal before it becomes visible to a client if its carrier
         // has not registered exactly one available vehicle in Fleet.
-        String vehiclePlate = fleetReservationClient.vehiclePlateForCarrier(dto.getCarrierUserId());
-        if (vehiclePlate == null || vehiclePlate.isBlank()) {
+        var vehicle = fleetReservationClient.vehicleDetailsForCarrier(dto.getCarrierUserId());
+        if (vehicle == null || vehicle.vehiclePlate() == null || vehicle.vehiclePlate().isBlank()) {
             throw new ResourceConflictException(
                     "Le transporteur doit enregistrer un véhicule Fleet disponible avant de proposer une offre.");
+        }
+        if (request.getWeightKg() == null || request.getWeightKg() <= 0
+                || vehicle.capacityKg() == null || vehicle.capacityKg() < request.getWeightKg()) {
+            throw new ResourceConflictException(
+                    "La capacité du véhicule est insuffisante pour le poids de la marchandise.");
         }
 
         Offer offer = new Offer(dto.getCarrierUserId(), request, dto.getPrice(),
