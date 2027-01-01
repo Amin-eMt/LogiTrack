@@ -211,6 +211,17 @@ try {
     Assert-PostStatus 'Client cannot create offer' $offerUrl $offerBody $client.Token 403
     $spoofedOffer = $offerBody.Clone(); $spoofedOffer.carrierUserId = $otherClient.Id
     Assert-PostStatus 'Carrier cannot spoof offer owner' $offerUrl $spoofedOffer $carrier.Token 403
+
+    $overweightRequest = Post-Json "$ShipmentUrl/api/shipments/requests" @{
+        clientUserId = $client.Id; origin = 'Rabat'; destination = 'Casablanca'
+        goodsDescription = 'Overweight smoke parcel'; weightKg = 1001
+    } @{ Authorization = "Bearer $($client.Token)" }
+    $overweightOfferBody = $offerBody.Clone()
+    $overweightOfferBody.requestId = [string]$overweightRequest.id
+    Assert-PostStatus 'Carrier offer exceeds vehicle capacity' `
+        "$ShipmentUrl/api/shipments/requests/$($overweightRequest.id)/offers" `
+        $overweightOfferBody $carrier.Token 409
+
     $offer = Post-Json $offerUrl $offerBody @{ Authorization = "Bearer $($carrier.Token)" }
 
     $acceptUrl = "$ShipmentUrl/api/shipments/offers/$($offer.id)/accept"
