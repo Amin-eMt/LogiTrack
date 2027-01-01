@@ -5,7 +5,7 @@ body {
   font: 16px/1.5 'Segoe UI', Arial, sans-serif;
   background: #f3f6f8;
 }
-header { background: #102f42; color: white; }
+.bar { background: #102f42; color: white; }
 .bar, main { width: min(1050px, 92%); margin: auto; }
 .bar, .line, .heading, footer {
   display: flex;

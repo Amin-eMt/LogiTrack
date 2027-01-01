@@ -1,12 +1,13 @@
 :host { display: block; }
 
 .admin-page { display: grid; gap: 22px; }
-.admin-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; }
-.admin-heading h1 { margin: 3px 0 7px; color: #102f42; font-size: clamp(30px, 4vw, 42px); letter-spacing: -.04em; }
+.admin-heading { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 24px 28px; color: #fff; background: linear-gradient(115deg, #102f42, #164b56); border-radius: 16px; box-shadow: 0 12px 28px #10344716; }
+.admin-heading h1 { margin: 3px 0 7px; color: #fff; font-size: clamp(30px, 4vw, 42px); line-height: 1.12; letter-spacing: -.04em; }
+.admin-heading .admin-eyebrow { color: #7fe2ce; }
 .admin-eyebrow { margin: 0 0 7px; color: #087b71; font-size: 11px; font-weight: 800; letter-spacing: 1.35px; }
-.admin-intro { margin: 0; color: #627b88; }
+.admin-intro { margin: 0; color: #d0e2e5; }
 .admin-refresh, .admin-link { border: 1px solid #d8e4e8; border-radius: 10px; background: #fff; color: #075e56; font: inherit; font-weight: 700; cursor: pointer; }
-.admin-refresh { padding: 11px 15px; }
+.admin-refresh { padding: 11px 15px; white-space: nowrap; }
 .admin-refresh span { margin-right: 5px; font-size: 18px; }
 .admin-refresh:disabled { opacity: .55; cursor: progress; }
 .admin-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
@@ -46,4 +47,4 @@
 .admin-error { margin: 0; padding: 12px 14px; color: #852d24; background: #fff1ef; border: 1px solid #f1d3ce; border-radius: 10px; }
 
 @media (max-width: 1050px) { .admin-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .admin-columns { grid-template-columns: 1fr; } }
-@media (max-width: 640px) { .admin-heading { align-items: flex-start; flex-direction: column; } .admin-kpis { grid-template-columns: 1fr 1fr; gap: 10px; } .admin-kpi { min-height: 145px; padding: 14px; } .admin-panel { padding: 16px; } .panel-heading { align-items: flex-start; flex-direction: column; } }
+@media (max-width: 640px) { .admin-heading { align-items: flex-start; flex-direction: column; padding: 21px; } .admin-kpis { grid-template-columns: 1fr 1fr; gap: 10px; } .admin-kpi { min-height: 145px; padding: 14px; } .admin-panel { padding: 16px; } .panel-heading { align-items: flex-start; flex-direction: column; } }

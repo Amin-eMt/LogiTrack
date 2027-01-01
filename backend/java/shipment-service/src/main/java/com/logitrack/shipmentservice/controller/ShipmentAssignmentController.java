@@ -2,6 +2,8 @@ package com.logitrack.shipmentservice.controller;
 
 import com.logitrack.shipmentservice.dto.AcceptOfferDto;
 import com.logitrack.shipmentservice.dto.ShipmentDto;
+import com.logitrack.shipmentservice.dto.OfferDto;
+import com.logitrack.shipmentservice.service.OfferService;
 import com.logitrack.shipmentservice.service.ShipmentAssignmentService;
 
 import org.springframework.http.ResponseEntity;
@@ -18,9 +20,11 @@ import org.springframework.web.bind.annotation.GetMapping;
 public class ShipmentAssignmentController {
 
     private final ShipmentAssignmentService assignmentService;
+    private final OfferService offerService;
 
-    public ShipmentAssignmentController(ShipmentAssignmentService assignmentService) {
+    public ShipmentAssignmentController(ShipmentAssignmentService assignmentService, OfferService offerService) {
         this.assignmentService = assignmentService;
+        this.offerService = offerService;
     }
 
     @GetMapping("/missions")
@@ -40,6 +44,13 @@ public class ShipmentAssignmentController {
         return ResponseEntity.ok(shipment);
     }
 
+    @PostMapping("/offers/{offerId}/reject")
+    public ResponseEntity<OfferDto> reject(@PathVariable String offerId,
+            @AuthenticationPrincipal Jwt caller) {
+        OfferDto rejected = offerService.reject(java.util.UUID.fromString(offerId),
+                caller == null ? null : caller.getSubject());
+        return ResponseEntity.ok(rejected);
+    }
     @GetMapping("/{requestId}/assignment")
     public ResponseEntity<ShipmentDto> findByRequest(@PathVariable String requestId) {
         ShipmentDto shipment = assignmentService.findByRequestId(java.util.UUID.fromString(requestId));

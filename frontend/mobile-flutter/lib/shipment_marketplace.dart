@@ -189,14 +189,11 @@ class _ShipmentMarketplaceState extends State<ShipmentMarketplace> {
                 : null;
             if (message?.contains('véhicule disponible') == true ||
                 message?.contains('véhicule Fleet') == true) {
-              conflictMessage =
-                  'Cette offre ne peut pas être attribuée : le transporteur doit finaliser son profil Fleet et enregistrer un véhicule disponible. Demandez-lui de republier son offre après cette étape.';
+              conflictMessage = 'Cette offre ne peut pas être attribuée : le transporteur doit finaliser son profil Fleet et enregistrer un véhicule disponible. Demandez-lui de republier son offre après cette étape.';
             } else if (message?.contains('capacité') == true) {
-              conflictMessage =
-                  'Le véhicule proposé ne peut pas transporter le poids indiqué. L’offre est restée en attente; choisissez une autre proposition.';
+              conflictMessage = 'Le véhicule proposé ne peut pas transporter le poids indiqué. L’offre est restée en attente; choisissez une autre proposition.';
             } else if (message?.contains('réservé') == true) {
-              conflictMessage =
-                  'Le véhicule ou le transporteur est déjà affecté à une autre mission. Actualisez les offres ou choisissez un autre transporteur.';
+              conflictMessage = 'Le véhicule ou le transporteur est déjà affecté à une autre mission. Actualisez les offres ou choisissez un autre transporteur.';
             }
           } on FormatException {
             // Keep the standard conflict message when the server body is not JSON.
@@ -400,10 +397,52 @@ class _ShipmentMarketplaceState extends State<ShipmentMarketplace> {
     );
   });
 
+  Future<void> _rejectOffer(Map<String, dynamic> offer) async {
+    final shouldReject = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Refuser cette proposition ?'),
+        content: const Text(
+          'Seule cette offre sera refusée. Votre demande restera ouverte pour les autres propositions.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Garder l’offre'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Refuser l’offre'),
+          ),
+        ],
+      ),
+    );
+    if (shouldReject != true || !mounted) return;
+    await _run(() async {
+      final offerId = offer['id'];
+      if (offerId is! String) throw const FormatException('Offre invalide');
+      final result = await _api(
+        '/api/shipments/offers/$offerId/reject',
+        method: 'POST',
+      );
+      if (result is! Map<String, dynamic>) {
+        throw const FormatException('Réponse de refus invalide');
+      }
+      if (!mounted) return;
+      setState(() {
+        _offers = _offers
+            .map((item) => item['id'] == offerId ? result : item)
+            .toList();
+        _notice = 'Proposition refusée. Votre demande reste ouverte.';
+      });
+    });
+  }
+
   String _statusLabel(Object? status) => switch (status) {
     'OPEN' => 'Ouverte',
     'PENDING' => 'En attente',
     'ACCEPTED' => 'Acceptée',
+    'REJECTED' => 'Refusée',
     'ASSIGNED' => 'Affectée',
     'IN_TRANSIT' => 'En cours',
     'DELIVERED' => 'Livrée',
@@ -589,10 +628,26 @@ class _ShipmentMarketplaceState extends State<ShipmentMarketplace> {
                     request['status'] == 'OPEN' &&
                     offer['status'] == 'PENDING')
                   Padding(
-                    padding: const EdgeInsets.only(top: 10),
-                    child: FilledButton(
-                      onPressed: _busy ? null : () => _acceptOffer(offer),
-                      child: const Text('Accepter cette offre'),
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Wrap(
+                      spacing: 10,
+                      runSpacing: 8,
+                      children: [
+                        FilledButton.icon(
+                          onPressed: _busy ? null : () => _acceptOffer(offer),
+                          icon: const Icon(Icons.check_circle_outline),
+                          label: const Text('Accepter'),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: _busy ? null : () => _rejectOffer(offer),
+                          icon: const Icon(Icons.close),
+                          label: const Text('Refuser'),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: const Color(0xffa63f35),
+                            side: const BorderSide(color: Color(0xffe5c6c0)),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
               ],

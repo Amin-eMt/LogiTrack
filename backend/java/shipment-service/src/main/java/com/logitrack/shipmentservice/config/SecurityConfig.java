@@ -43,6 +43,7 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST, "/api/shipments/requests").hasRole("CLIENT")
                 .requestMatchers(HttpMethod.POST, "/api/shipments/requests/*/offers").hasAnyRole("CARRIER", "TRANSPORTEUR")
                 .requestMatchers(HttpMethod.POST, "/api/shipments/offers/*/accept").hasRole("CLIENT")
+                .requestMatchers(HttpMethod.POST, "/api/shipments/offers/*/reject").hasRole("CLIENT")
                 .anyRequest().authenticated()
             )
             .oauth2ResourceServer(oauth2 -> oauth2

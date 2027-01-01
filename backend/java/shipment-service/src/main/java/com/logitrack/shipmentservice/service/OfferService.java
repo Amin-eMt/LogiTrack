@@ -10,6 +10,7 @@ import com.logitrack.shipmentservice.exception.ResourceConflictException;
 import com.logitrack.shipmentservice.exception.ResourceNotFoundException;
 import com.logitrack.shipmentservice.repository.OfferRepository;
 import com.logitrack.shipmentservice.repository.ShipmentRequestRepository;
+import org.springframework.security.access.AccessDeniedException;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -42,7 +43,7 @@ public class OfferService {
                 .orElseThrow(() -> new ResourceNotFoundException("Shipment request not found: " + dto.getRequestId()));
 
         if (request.getStatus() != ShipmentRequest.Status.OPEN) {
-            throw new ResourceConflictException("Cette demande n�accepte plus de propositions.");
+            throw new ResourceConflictException("Cette demande n’accepte plus de propositions.");
         }
         // Refuse a proposal before it becomes visible to a client if its carrier
         // has not registered exactly one available vehicle in Fleet.
@@ -91,6 +92,19 @@ public class OfferService {
         return toDto(offer);
     }
 
+    @Transactional
+    public OfferDto reject(UUID offerId, String clientSubject) {
+        Offer offer = offerRepository.findById(offerId)
+                .orElseThrow(() -> new ResourceNotFoundException("Offer not found: " + offerId));
+        if (clientSubject == null || !offer.getRequest().getClientUserId().equals(clientSubject)) {
+            throw new AccessDeniedException("Only the request owner may reject an offer.");
+        }
+        if (offer.getStatus() != Status.PENDING || offer.getRequest().getStatus() != ShipmentRequest.Status.OPEN) {
+            throw new ResourceConflictException("Cette offre ne peut plus être refusée dans l’état actuel.");
+        }
+        offer.setStatus(Status.REJECTED);
+        return toDto(offerRepository.save(offer));
+    }
     private OfferDto toDto(Offer offer) {
         OfferDto dto = new OfferDto();
         dto.setId(offer.getId());

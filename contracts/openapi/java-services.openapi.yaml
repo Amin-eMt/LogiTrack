@@ -709,6 +709,20 @@ paths:
           $ref: '#/components/responses/Conflict'
           description: Offre déjà acceptée, demande non ouverte, ou double expédition.
 
+  /api/shipments/offers/{offerId}/reject:
+    post:
+      tags: [Offres]
+      operationId: rejectOffer
+      summary: Refuse une offre sans fermer la demande
+      description: Rôle client requis ; seul le propriétaire de la demande peut refuser une offre encore en attente. La demande reste ouverte pour les autres propositions.
+      parameters: [ { $ref: '#/components/parameters/OfferPathId' } ]
+      responses:
+        '200': { $ref: '#/components/responses/Offer' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '403': { description: Rôle client absent ou demande appartenant à un autre client }
+        '409': { $ref: '#/components/responses/Conflict' }
+
   /api/shipments/{requestId}/assignment:
     get:
       tags: [Affectation]
