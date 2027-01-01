@@ -933,21 +933,34 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
                     });
                     await _loadAssignedMissions();
                   },
-                  onOpenTracking: (shipmentId, origin, destination) {
-                    Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => ShipmentTrackingPage(
-                          gateway: gateway,
-                          accessToken: _accessToken!,
-                          refreshAccessToken: _refreshAccessToken,
-                          onSessionExpired: _expireSession,
-                          shipmentId: shipmentId,
-                          origin: origin,
-                          destination: destination,
-                        ),
-                      ),
-                    );
-                  },
+                  onOpenTracking:
+                      (
+                        shipmentId,
+                        origin,
+                        destination,
+                        originLatitude,
+                        originLongitude,
+                        destinationLatitude,
+                        destinationLongitude,
+                      ) {
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => ShipmentTrackingPage(
+                              gateway: gateway,
+                              accessToken: _accessToken!,
+                              refreshAccessToken: _refreshAccessToken,
+                              onSessionExpired: _expireSession,
+                              shipmentId: shipmentId,
+                              origin: origin,
+                              destination: destination,
+                              originLatitude: originLatitude,
+                              originLongitude: originLongitude,
+                              destinationLatitude: destinationLatitude,
+                              destinationLongitude: destinationLongitude,
+                            ),
+                          ),
+                        );
+                      },
                 ),
               ] else if (_tab == 1 && _claims?.isCarrier == true) ...[
                 Text(

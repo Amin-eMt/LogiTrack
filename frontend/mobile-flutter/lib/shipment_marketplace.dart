@@ -5,7 +5,10 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import 'api_errors.dart';
+import 'location_picker.dart';
 import 'mobile_ui.dart';
+
+import 'package:latlong2/latlong.dart';
 
 class ShipmentMarketplace extends StatefulWidget {
   const ShipmentMarketplace({
@@ -26,7 +29,15 @@ class ShipmentMarketplace extends StatefulWidget {
   final bool isCarrier;
   final VoidCallback onSessionExpired;
   final Future<void> Function(String shipmentId) onOpenMission;
-  final void Function(String shipmentId, String origin, String destination)
+  final void Function(
+    String shipmentId,
+    String origin,
+    String destination,
+    double? originLatitude,
+    double? originLongitude,
+    double? destinationLatitude,
+    double? destinationLongitude,
+  )
   onOpenTracking;
   final Future<String?> Function() refreshAccessToken;
 
@@ -42,6 +53,8 @@ class _ShipmentMarketplaceState extends State<ShipmentMarketplace> {
   final _weight = TextEditingController();
   final _price = TextEditingController();
   final _days = TextEditingController();
+  LatLng? _originPoint;
+  LatLng? _destinationPoint;
   bool _busy = false;
   bool _creating = false;
   String? _error;
@@ -51,6 +64,46 @@ class _ShipmentMarketplaceState extends State<ShipmentMarketplace> {
   Map<String, dynamic>? _selected;
   Map<String, dynamic>? _assignment;
   late String _accessToken;
+
+  Widget _placeButton(
+    BuildContext context,
+    TextEditingController controller,
+    bool isOrigin,
+  ) => Padding(
+    padding: const EdgeInsets.only(bottom: 10),
+    child: OutlinedButton.icon(
+      onPressed: _busy
+          ? null
+          : () async {
+              final picked = await showLocationPicker(
+                context,
+                title: isOrigin
+                    ? 'Choisir le départ'
+                    : 'Choisir la destination',
+                initialLabel: controller.text.isEmpty ? null : controller.text,
+                initialPoint: isOrigin ? _originPoint : _destinationPoint,
+              );
+              if (picked != null && mounted) {
+                setState(() {
+                  controller.text = picked.label;
+                  if (isOrigin) {
+                    _originPoint = picked.point;
+                  } else {
+                    _destinationPoint = picked.point;
+                  }
+                });
+              }
+            },
+      icon: Icon(isOrigin ? Icons.trip_origin : Icons.place_outlined),
+      label: Text(
+        controller.text.isEmpty
+            ? (isOrigin
+                  ? 'Choisir le départ sur la carte'
+                  : 'Choisir la destination sur la carte')
+            : controller.text,
+      ),
+    ),
+  );
 
   @override
   void initState() {
@@ -231,6 +284,10 @@ class _ShipmentMarketplaceState extends State<ShipmentMarketplace> {
           'clientUserId': widget.subject,
           'origin': _origin.text.trim(),
           'destination': _destination.text.trim(),
+          'originLatitude': _originPoint?.latitude,
+          'originLongitude': _originPoint?.longitude,
+          'destinationLatitude': _destinationPoint?.latitude,
+          'destinationLongitude': _destinationPoint?.longitude,
           'goodsDescription': _goods.text.trim(),
           'weightKg': int.parse(_weight.text.trim()),
         },
@@ -240,6 +297,8 @@ class _ShipmentMarketplaceState extends State<ShipmentMarketplace> {
       }
       _origin.clear();
       _destination.clear();
+      _originPoint = null;
+      _destinationPoint = null;
       _goods.clear();
       _weight.clear();
       if (!mounted) return;
@@ -307,7 +366,15 @@ class _ShipmentMarketplaceState extends State<ShipmentMarketplace> {
           .toList();
       _notice = 'Offre acceptée. La mission est créée.';
     });
-    widget.onOpenTracking(shipmentId, origin, destination);
+    widget.onOpenTracking(
+      shipmentId,
+      origin,
+      destination,
+      (request?['originLatitude'] as num?)?.toDouble(),
+      (request?['originLongitude'] as num?)?.toDouble(),
+      (request?['destinationLatitude'] as num?)?.toDouble(),
+      (request?['destinationLongitude'] as num?)?.toDouble(),
+    );
   });
 
   String _statusLabel(Object? status) => switch (status) {
@@ -448,6 +515,10 @@ class _ShipmentMarketplaceState extends State<ShipmentMarketplace> {
                         _value(assignment, 'id'),
                         _value(request, 'origin'),
                         _value(request, 'destination'),
+                        (request['originLatitude'] as num?)?.toDouble(),
+                        (request['originLongitude'] as num?)?.toDouble(),
+                        (request['destinationLatitude'] as num?)?.toDouble(),
+                        (request['destinationLongitude'] as num?)?.toDouble(),
                       ),
                       icon: const Icon(Icons.map_outlined),
                       label: const Text('Suivre sur la carte'),
@@ -585,11 +656,8 @@ class _ShipmentMarketplaceState extends State<ShipmentMarketplace> {
                   ),
                 ),
                 const SizedBox(height: 12),
-                _textField(_origin, 'Départ · ville, quartier ou adresse'),
-                _textField(
-                  _destination,
-                  'Destination · ville, quartier ou adresse',
-                ),
+                _placeButton(context, _origin, true),
+                _placeButton(context, _destination, false),
                 _textField(_goods, 'Marchandise', maxLines: 2),
                 _textField(
                   _weight,
@@ -619,6 +687,8 @@ class _ShipmentMarketplaceState extends State<ShipmentMarketplace> {
                   ? null
                   : () => setState(() {
                       _creating = true;
+                      _originPoint = null;
+                      _destinationPoint = null;
                       _error = null;
                       _notice = null;
                     }),

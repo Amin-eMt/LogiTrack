@@ -37,6 +37,18 @@ public class ShipmentRequest {
     @Column(name = "destination", nullable = false)
     private String destination;
 
+    @Column(name = "origin_latitude")
+    private Double originLatitude;
+
+    @Column(name = "origin_longitude")
+    private Double originLongitude;
+
+    @Column(name = "destination_latitude")
+    private Double destinationLatitude;
+
+    @Column(name = "destination_longitude")
+    private Double destinationLongitude;
+
     @NotBlank
     @Column(name = "goods_description", nullable = false)
     private String goodsDescription;
@@ -103,6 +115,15 @@ public class ShipmentRequest {
     public void setDestination(String destination) {
         this.destination = destination;
     }
+
+    public Double getOriginLatitude() { return originLatitude; }
+    public void setOriginLatitude(Double value) { this.originLatitude = value; }
+    public Double getOriginLongitude() { return originLongitude; }
+    public void setOriginLongitude(Double value) { this.originLongitude = value; }
+    public Double getDestinationLatitude() { return destinationLatitude; }
+    public void setDestinationLatitude(Double value) { this.destinationLatitude = value; }
+    public Double getDestinationLongitude() { return destinationLongitude; }
+    public void setDestinationLongitude(Double value) { this.destinationLongitude = value; }
 
     public String getGoodsDescription() {
         return goodsDescription;

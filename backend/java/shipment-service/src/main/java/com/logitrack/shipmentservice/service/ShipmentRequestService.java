@@ -38,6 +38,10 @@ public class ShipmentRequestService {
                 dto.getGoodsDescription(),
                 dto.getWeightKg()
         );
+        request.setOriginLatitude(dto.getOriginLatitude());
+        request.setOriginLongitude(dto.getOriginLongitude());
+        request.setDestinationLatitude(dto.getDestinationLatitude());
+        request.setDestinationLongitude(dto.getDestinationLongitude());
         request.setStatus(Status.OPEN);
         request = requestRepository.save(request);
 
@@ -92,6 +96,10 @@ public class ShipmentRequestService {
         dto.setClientUserId(request.getClientUserId());
         dto.setOrigin(request.getOrigin());
         dto.setDestination(request.getDestination());
+        dto.setOriginLatitude(request.getOriginLatitude());
+        dto.setOriginLongitude(request.getOriginLongitude());
+        dto.setDestinationLatitude(request.getDestinationLatitude());
+        dto.setDestinationLongitude(request.getDestinationLongitude());
         dto.setGoodsDescription(request.getGoodsDescription());
         dto.setWeightKg(request.getWeightKg());
         dto.setStatus(request.getStatus().name());

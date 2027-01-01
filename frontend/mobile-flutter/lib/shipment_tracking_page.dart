@@ -18,6 +18,10 @@ class ShipmentTrackingPage extends StatefulWidget {
     required this.shipmentId,
     required this.origin,
     required this.destination,
+    this.originLatitude,
+    this.originLongitude,
+    this.destinationLatitude,
+    this.destinationLongitude,
   });
 
   final String gateway;
@@ -27,6 +31,10 @@ class ShipmentTrackingPage extends StatefulWidget {
   final String shipmentId;
   final String origin;
   final String destination;
+  final double? originLatitude;
+  final double? originLongitude;
+  final double? destinationLatitude;
+  final double? destinationLongitude;
 
   @override
   State<ShipmentTrackingPage> createState() => _ShipmentTrackingPageState();
@@ -43,6 +51,21 @@ class _ShipmentTrackingPageState extends State<ShipmentTrackingPage> {
   bool _centerOnNextPosition = true;
   bool _missionStarted = false;
   late String _accessToken = widget.accessToken;
+
+  LatLng? get _originPoint =>
+      _validPoint(widget.originLatitude, widget.originLongitude);
+  LatLng? get _destinationPoint =>
+      _validPoint(widget.destinationLatitude, widget.destinationLongitude);
+
+  LatLng? _validPoint(double? latitude, double? longitude) {
+    if (latitude == null ||
+        longitude == null ||
+        latitude.abs() > 90 ||
+        longitude.abs() > 180) {
+      return null;
+    }
+    return LatLng(latitude, longitude);
+  }
 
   @override
   void didUpdateWidget(covariant ShipmentTrackingPage oldWidget) {
@@ -157,7 +180,22 @@ class _ShipmentTrackingPageState extends State<ShipmentTrackingPage> {
         _error = null;
       });
       if (_centerOnNextPosition) {
-        _mapController.move(nextPosition, 14);
+        final origin = _originPoint;
+        final destination = _destinationPoint;
+        if (origin != null && destination != null) {
+          _mapController.fitCamera(
+            CameraFit.bounds(
+              bounds: LatLngBounds.fromPoints([
+                origin,
+                destination,
+                nextPosition,
+              ]),
+              padding: const EdgeInsets.all(48),
+            ),
+          );
+        } else {
+          _mapController.move(nextPosition, 14);
+        }
         _centerOnNextPosition = false;
       }
     } on SocketException {
@@ -266,6 +304,41 @@ class _ShipmentTrackingPageState extends State<ShipmentTrackingPage> {
                   urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                   userAgentPackageName: 'com.logitrack.mobile',
                 ),
+                if (_originPoint != null && _destinationPoint != null)
+                  PolylineLayer(
+                    polylines: [
+                      Polyline(
+                        points: [_originPoint!, _destinationPoint!],
+                        color: teal.withValues(alpha: .55),
+                        strokeWidth: 5,
+                      ),
+                    ],
+                  ),
+                if (_originPoint != null && _destinationPoint != null)
+                  MarkerLayer(
+                    markers: [
+                      Marker(
+                        point: _originPoint!,
+                        width: 38,
+                        height: 46,
+                        child: const Icon(
+                          Icons.trip_origin,
+                          color: Color(0xff087e72),
+                          size: 34,
+                        ),
+                      ),
+                      Marker(
+                        point: _destinationPoint!,
+                        width: 38,
+                        height: 46,
+                        child: const Icon(
+                          Icons.place,
+                          color: Color(0xffdc795c),
+                          size: 38,
+                        ),
+                      ),
+                    ],
+                  ),
                 if (_position case final point?)
                   MarkerLayer(
                     markers: [
