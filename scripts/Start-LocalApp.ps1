@@ -43,6 +43,15 @@ function Read-EnvFile([string]$path) {
 $started = [System.Collections.Generic.List[object]]::new()
 function Start-Api([string]$name, [string]$file, [string[]]$arguments,
     [hashtable]$settings, [string]$healthUrl) {
+    $port = ([Uri]$healthUrl).Port
+    $listeners = @(
+        Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue |
+            Select-Object -ExpandProperty OwningProcess -Unique
+    )
+    if ($listeners.Count -gt 0) {
+        throw "$name ne peut pas démarrer : le port $port est déjà utilisé par le processus $($listeners -join ', '). Arrêter l’ancienne démonstration puis réessayer."
+    }
+
     $previous = @{}
     foreach ($key in $settings.Keys) {
         $previous[$key] = [Environment]::GetEnvironmentVariable($key, 'Process')
