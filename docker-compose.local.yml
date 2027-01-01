@@ -67,7 +67,7 @@ services:
       # Profil : local (H2) ou supabase (PostgreSQL)
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-local}
       # Datasource (H2 par défaut, PostgreSQL si supabase)
-      SPRING_DATASOURCE_URL: ${DATASOURCE_URL:-jdbc:h2:mem:logitrack;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE}
+      SPRING_DATASOURCE_URL: ${DATASOURCE_URL:-jdbc:h2:mem:logitrack;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE;INIT=CREATE SCHEMA IF NOT EXISTS identity_fleet}
       SPRING_DATASOURCE_USERNAME: ${DATASOURCE_USERNAME:-sa}
       SPRING_DATASOURCE_PASSWORD: ${DATASOURCE_PASSWORD:-}
       SPRING_DATASOURCE_DRIVER_CLASS_NAME: ${DATASOURCE_DRIVER_CLASS_NAME:-org.h2.Driver}
@@ -90,6 +90,15 @@ services:
       SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: ${KEYCLOAK_JWK_SET_URI:-http://keycloak:8080/realms/logitrack/protocol/openid-connect/certs}
       SECURITY_OAUTH2_ENABLED: ${KEYCLOAK_ENABLED:-true}
       SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_AUDIENCES: logitrack-identity-fleet-api
+      REGISTRATION_DOCUMENT_KEY: ${REGISTRATION_DOCUMENT_KEY:-}
+      REGISTRATION_ENABLED: ${REGISTRATION_ENABLED:-false}
+      REGISTRATION_KEYCLOAK_BASE_URL: ${REGISTRATION_KEYCLOAK_BASE_URL:-http://keycloak:8080}
+      REGISTRATION_KEYCLOAK_REALM: ${REGISTRATION_KEYCLOAK_REALM:-logitrack}
+      REGISTRATION_CLIENT_ID: ${REGISTRATION_CLIENT_ID:-}
+      REGISTRATION_CLIENT_SECRET: ${REGISTRATION_CLIENT_SECRET:-}
+      REGISTRATION_CLIENT_ROLE: client
+      REGISTRATION_CARRIER_ROLE: ${REGISTRATION_CARRIER_ROLE:-transporteur}
+
       # Server
       SERVER_PORT: ${SERVER_PORT:-8081}
       # Event publisher (outbox → RabbitMQ)
@@ -99,6 +108,8 @@ services:
       # Fleet reservation client (pour Shipment)
       LOGITRACK_FLEET_RESERVATION_ENABLED: "true"
       LOGITRACK_FLEET_RESERVATION_BASE_URL: "http://identity-fleet-service:8081"
+    volumes:
+      - fleet-local-data:/app/data
     ports:
       - "127.0.0.1:18081:8081"
     depends_on:
@@ -123,7 +134,7 @@ services:
       dockerfile: Dockerfile
     environment:
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-local}
-      SPRING_DATASOURCE_URL: ${DATASOURCE_URL:-jdbc:h2:mem:logitrack;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE}
+      SPRING_DATASOURCE_URL: ${SHIPMENT_DATASOURCE_URL:-jdbc:h2:file:/app/data/shipment;MODE=PostgreSQL;DB_CLOSE_ON_EXIT=FALSE;DATABASE_TO_LOWER=TRUE}
       SPRING_DATASOURCE_USERNAME: ${DATASOURCE_USERNAME:-sa}
       SPRING_DATASOURCE_PASSWORD: ${DATASOURCE_PASSWORD:-}
       SPRING_DATASOURCE_DRIVER_CLASS_NAME: ${DATASOURCE_DRIVER_CLASS_NAME:-org.h2.Driver}
@@ -153,6 +164,8 @@ services:
       # Fleet reservation client
       LOGITRACK_FLEET_RESERVATION_ENABLED: "true"
       LOGITRACK_FLEET_RESERVATION_BASE_URL: "http://identity-fleet-service:8081"
+    volumes:
+      - shipment-local-data:/app/data
     ports:
       - "127.0.0.1:18082:8082"
     depends_on:
@@ -201,5 +214,7 @@ networks:
     driver: bridge
 
 volumes:
+  fleet-local-data:
+  shipment-local-data:
   pgdata:
   rabbitmq-data:

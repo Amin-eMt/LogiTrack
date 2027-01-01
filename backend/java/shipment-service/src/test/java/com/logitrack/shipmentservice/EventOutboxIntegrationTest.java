@@ -106,18 +106,19 @@ class EventOutboxIntegrationTest {
 
         // Verify 3 events in outbox: ShipmentRequestCreated, OfferAccepted, ShipmentAssigned
         List<EventOutbox> events = outboxRepository.findByPublishedFalseOrderByCreatedAtAsc();
-        assertThat(events).hasSize(3);
+        assertThat(events).hasSize(4);
 
         // Check event types in order
         assertThat(events.get(0).getEventType()).isEqualTo("ShipmentRequestCreated");
         assertThat(events.get(0).getCorrelationId()).isEqualTo(createdRequest.getId());
 
-        assertThat(events.get(1).getEventType()).isEqualTo("OfferAccepted");
-        assertThat(events.get(1).getCorrelationId()).isEqualTo(createdRequest.getId());
+        assertThat(events.get(1).getEventType()).isEqualTo("OfferCreated");
+        assertThat(events.get(2).getEventType()).isEqualTo("OfferAccepted");
+        assertThat(events.get(2).getCorrelationId()).isEqualTo(createdRequest.getId());
 
-        assertThat(events.get(2).getEventType()).isEqualTo("ShipmentAssigned");
-        assertThat(events.get(2).getCorrelationId()).isNotNull(); // shipmentId
-        assertThat(events.get(2).getPayload()).contains("\"driverUserId\":\"carrier-outbox\"");
+        assertThat(events.get(3).getEventType()).isEqualTo("ShipmentAssigned");
+        assertThat(events.get(3).getCorrelationId()).isNotNull(); // shipmentId
+        assertThat(events.get(3).getPayload()).contains("\"driverUserId\":\"carrier-outbox\"");
         Mockito.verify(fleet).reserve(Mockito.any(), Mockito.eq("carrier-outbox"),
                 Mockito.eq("XX-999-YY"), Mockito.eq("carrier-outbox"), Mockito.eq(50));
 

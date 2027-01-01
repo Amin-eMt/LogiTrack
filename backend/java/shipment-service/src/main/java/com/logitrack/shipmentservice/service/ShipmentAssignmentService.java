@@ -186,6 +186,23 @@ public class ShipmentAssignmentService {
                 shipment.getStatus().name(), shipment.getRequest().getClientUserId());
     }
 
+    public record Mission(java.util.UUID shipmentId, java.util.UUID requestId,
+            String origin, String destination, String vehiclePlate, String status) {}
+    public record MissionPage(java.util.List<Mission> items, int page, int size, long totalItems) {}
+
+    @Transactional(readOnly = true)
+    public MissionPage missions(String subject, int page, int size) {
+        if (subject == null || subject.isBlank()) throw new AccessDeniedException("Connexion requise");
+        if (page < 0 || size < 1 || size > 100) throw new IllegalArgumentException("Pagination invalide");
+        var result = shipmentRepository.findByDriverUserId(subject,
+                org.springframework.data.domain.PageRequest.of(page, size,
+                        org.springframework.data.domain.Sort.by("createdAt", "id").descending()));
+        var items = result.map(s -> new Mission(s.getId(), s.getRequest().getId(),
+                s.getRequest().getOrigin(), s.getRequest().getDestination(),
+                s.getVehiclePlate(), s.getStatus().name())).getContent();
+        return new MissionPage(items, page, size, result.getTotalElements());
+    }
+
     private ShipmentDto toDto(Shipment shipment) {
         ShipmentDto dto = new ShipmentDto();
         dto.setId(shipment.getId());

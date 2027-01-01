@@ -2,6 +2,8 @@ package com.logitrack.identityfleet;
 
 import com.logitrack.identityfleet.controller.ReservationController;
 import com.logitrack.identityfleet.controller.CarrierOnboardingController;
+import com.logitrack.identityfleet.controller.RegistrationController;
+import com.logitrack.identityfleet.service.RegistrationService;
 import com.logitrack.identityfleet.service.CarrierOnboardingService;
 import com.logitrack.identityfleet.dto.CarrierOnboardingRequest;
 import com.logitrack.identityfleet.security.SecurityConfig;
@@ -33,7 +35,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 
-@WebMvcTest({ReservationController.class, CarrierOnboardingController.class})
+@WebMvcTest({ReservationController.class, CarrierOnboardingController.class, RegistrationController.class})
 @AutoConfigureMockMvc
 @Import(SecurityConfig.class)
 @TestPropertySource(properties = "security.oauth2.enabled=true")
@@ -42,6 +44,7 @@ class ReservationAuthorizationTest {
     @Autowired MockMvc mvc;
     @MockitoBean ReservationService reservationService;
     @MockitoBean CarrierOnboardingService onboarding;
+    @MockitoBean RegistrationService registrations;
     @MockitoBean JwtDecoder jwtDecoder;
 
     @BeforeEach
@@ -58,6 +61,37 @@ class ReservationAuthorizationTest {
                     .claim("realm_access", Map.of("roles", List.of(role)))
                     .build();
         });
+    }
+
+    @Test
+    void registrationIsPublicButCannotCreateAnAdministrator() throws Exception {
+        when(registrations.register(any(), isNull())).thenReturn(new RegistrationService.Result("CLIENT", "ACTIVE", null));
+        String valid = "{\"nom\":\"Test\",\"prenom\":\"User\",\"email\":\"user@example.invalid\","
+                + "\"password\":\"test-password-only\",\"type\":\"CLIENT\"}";
+        mvc.perform(post("/api/registrations").contentType(MediaType.APPLICATION_JSON).content(valid))
+                .andExpect(status().isCreated());
+        mvc.perform(post("/api/registrations").contentType(MediaType.APPLICATION_JSON)
+                .content(valid.replace("CLIENT", "ADMINISTRATEUR"))).andExpect(status().isBadRequest());
+        verify(registrations, times(1)).register(any(), isNull());
+    }
+
+    @Test
+    void carrierRegistrationAcceptsMultipartAndRejectsInjectedRoles() throws Exception {
+        String json = "{\"nom\":\"Test\",\"prenom\":\"User\",\"email\":\"user@example.invalid\","
+                + "\"password\":\"test-password-only\",\"type\":\"TRANSPORTEUR\","
+                + "\"immatriculation\":\"TEST-1\",\"capaciteKg\":1000}";
+        when(registrations.register(any(), any())).thenReturn(
+                new RegistrationService.Result("TRANSPORTEUR", "PENDING", UUID.randomUUID()));
+        var registration = new org.springframework.mock.web.MockMultipartFile(
+                "registration", "", "application/json", json.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        var document = new org.springframework.mock.web.MockMultipartFile(
+                "document", "test.pdf", "application/pdf", new byte[]{37,80,68,70,45});
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                .multipart("/api/registrations").file(registration).file(document))
+                .andExpect(status().isAccepted());
+        String injected = json.substring(0, json.length() - 1) + ",\"role\":\"ADMINISTRATEUR\"}";
+        mvc.perform(post("/api/registrations").contentType(MediaType.APPLICATION_JSON).content(injected))
+                .andExpect(status().isBadRequest());
     }
 
     @Test

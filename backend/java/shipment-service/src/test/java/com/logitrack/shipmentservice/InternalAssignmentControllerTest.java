@@ -57,6 +57,24 @@ class InternalAssignmentControllerTest {
     }
 
     @Test
+    void missionListUsesAuthenticatedCarrierSubject() throws Exception {
+        token("carrier-token", "transporteur");
+        when(assignments.missions("tracking-account", 0, 20)).thenReturn(
+            new ShipmentAssignmentService.MissionPage(List.of(), 0, 20, 0));
+        mvc.perform(get("/api/shipments/missions").header("Authorization", "Bearer carrier-token"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalItems").value(0));
+        org.mockito.Mockito.verify(assignments).missions("tracking-account", 0, 20);
+    }
+
+    @Test
+    void clientCannotUseCarrierMissionList() throws Exception {
+        token("client-token", "client");
+        mvc.perform(get("/api/shipments/missions").header("Authorization", "Bearer client-token"))
+            .andExpect(status().isForbidden());
+        mvc.perform(get("/api/shipments/missions")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void foundReturnsOnlyMinimalAssignment() throws Exception {
         UUID id = UUID.randomUUID();
         when(assignments.findInternalAssignmentById(id)).thenReturn(

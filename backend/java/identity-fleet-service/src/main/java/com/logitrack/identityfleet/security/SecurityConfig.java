@@ -56,6 +56,16 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 // Health and OpenAPI accessible without authentication (dev)
                 .requestMatchers("/actuator/health", "/actuator/info", "/v3/api-docs/**", "/swagger-ui/**").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/registrations").permitAll()
+                .requestMatchers("/api/admin/carrier-registrations", "/api/admin/carrier-registrations/**")
+                    .access((authentication, context) -> {
+                        var principal = authentication.get();
+                        boolean allowed = principal instanceof JwtAuthenticationToken jwt
+                            && jwt.getToken().getAudience().contains("logitrack-identity-fleet-api")
+                            && principal.getAuthorities().stream().anyMatch(a ->
+                                a.getAuthority().equals("ROLE_ADMIN") || a.getAuthority().equals("ROLE_ADMINISTRATEUR"));
+                        return new AuthorizationDecision(allowed);
+                    })
                 .requestMatchers("/api/reservations", "/api/reservations/**").access((authentication, context) -> {
                     var principal = authentication.get();
                     boolean allowed = principal instanceof JwtAuthenticationToken jwt
@@ -107,7 +117,9 @@ public class SecurityConfig {
         http
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .csrf(csrf -> csrf.disable())
-            .authorizeHttpRequests(auth -> auth.anyRequest().permitAll());
+            .authorizeHttpRequests(auth -> auth
+                .requestMatchers("/api/admin/carrier-registrations", "/api/admin/carrier-registrations/**").denyAll()
+                .anyRequest().permitAll());
 
         return http.build();
     }

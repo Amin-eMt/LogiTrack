@@ -28,7 +28,7 @@ public class FleetResourceReferences {
     public void requireDriverUser(String id) {
         if (id == null || id.isBlank()) throw new IllegalArgumentException("Utilisateur requis");
         users.findById(UUID.fromString(id))
-                .filter(user -> user.getRole() == Utilisateur.Role.CHAUFFEUR)
+                .filter(user -> (user.getRole() == Utilisateur.Role.CHAUFFEUR || user.getRole() == Utilisateur.Role.TRANSPORTEUR))
                 .orElseThrow(() -> new ResourceNotFoundException("Profil chauffeur introuvable"));
     }
 }

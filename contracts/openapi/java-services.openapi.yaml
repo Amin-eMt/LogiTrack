@@ -36,6 +36,133 @@ tags:
   - name: Offres
   - name: Affectation
 paths:
+  /api/shipments/missions:
+    get:
+      summary: Missions du transporteur authentifie
+      description: Le sujet JWT determine le transporteur. La liste vient de Shipment et ne depend pas des notifications.
+      parameters:
+        - {name: page, in: query, schema: {type: integer, minimum: 0, default: 0}}
+        - {name: size, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
+      responses:
+        '200':
+          description: Missions appartenant au transporteur
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  page: {type: integer}
+                  size: {type: integer}
+                  totalItems: {type: integer, format: int64}
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        shipmentId: {type: string, format: uuid}
+                        requestId: {type: string, format: uuid}
+                        origin: {type: string}
+                        destination: {type: string}
+                        vehiclePlate: {type: string}
+                        status: {type: string, enum: [ASSIGNED, IN_TRANSIT, DELIVERED, CANCELLED]}
+        '401': {description: Connexion requise}
+        '403': {description: Compte transporteur requis}
+
+  /api/registrations:
+    post:
+      tags: [Utilisateurs]
+      operationId: registerAccount
+      security: []
+      description: Client actif immédiatement, transporteur désactivé dans Keycloak jusqu’à validation.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegistrationInput' }
+          multipart/form-data:
+            schema:
+              type: object
+              required: [registration, document]
+              properties:
+                registration: { $ref: '#/components/schemas/RegistrationInput' }
+                document: { type: string, format: binary, description: PDF JPEG ou PNG de 5 Mo maximum }
+            encoding:
+              registration: { contentType: application/json }
+      responses:
+        '201':
+          description: Client actif
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RegistrationResult' }
+        '202':
+          description: Transporteur en attente
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RegistrationResult' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { description: Fichier trop volumineux }
+        '429': { description: Trop de tentatives }
+        '503': { description: Keycloak ou chiffrement indisponible }
+  /api/admin/carrier-registrations:
+    get:
+      tags: [Transporteurs]
+      description: Liste paginée des dossiers PENDING et APPROVING, administrateur requis.
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200': { description: Page de dossiers }
+        '401': { description: Authentification requise }
+        '403': { description: Rôle administrateur requis }
+  /api/admin/carrier-registrations/{id}/document:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      description: Téléchargement privé réservé aux administrateurs.
+      responses:
+        '200':
+          description: Justificatif en pièce jointe
+          content:
+            application/pdf: { schema: { type: string, format: binary } }
+            image/jpeg: { schema: { type: string, format: binary } }
+            image/png: { schema: { type: string, format: binary } }
+        '401': { description: Authentification requise }
+        '403': { description: Rôle administrateur requis }
+        '404': { description: Justificatif absent }
+        '503': { description: Déchiffrement indisponible }
+  /api/admin/carrier-registrations/{id}/approve:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      description: Active le compte Keycloak après validation. Réessayable en cas de panne.
+      responses:
+        '200':
+          description: Dossier traité
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CarrierReviewSummary' }
+        '401': { description: Authentification requise }
+        '403': { description: Rôle administrateur requis }
+        '404': { description: Dossier absent }
+        '409': { description: État incompatible }
+        '503': { description: Activation indisponible }
+  /api/admin/carrier-registrations/{id}/reject:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      description: Refuse le dossier et conserve le compte désactivé.
+      responses:
+        '200':
+          description: Dossier traité
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CarrierReviewSummary' }
+        '401': { description: Authentification requise }
+        '403': { description: Rôle administrateur requis }
+        '404': { description: Dossier absent }
+        '409': { description: État incompatible }
+        '503': { description: Activation indisponible }
   # ============ IDENTITY & FLEET ============
   /api/utilisateurs:
     get:
@@ -657,6 +784,32 @@ components:
       schema: { type: string, format: uuid }
 
   schemas:
+    RegistrationInput:
+      type: object
+      additionalProperties: false
+      required: [nom, prenom, email, password, type]
+      properties:
+        nom: { type: string, minLength: 1, maxLength: 100 }
+        prenom: { type: string, minLength: 1, maxLength: 100 }
+        email: { type: string, format: email, maxLength: 255 }
+        password: { type: string, format: password, writeOnly: true, minLength: 8, maxLength: 128 }
+        type: { type: string, enum: [CLIENT, TRANSPORTEUR] }
+        immatriculation: { type: string, maxLength: 20, description: Requis pour un transporteur }
+        capaciteKg: { type: integer, minimum: 1, description: Requis pour un transporteur }
+    RegistrationResult:
+      type: object
+      properties:
+        role: { type: string, enum: [CLIENT, TRANSPORTEUR] }
+        status: { type: string, enum: [ACTIVE, PENDING] }
+        registrationId: { type: string, format: uuid, nullable: true }
+    CarrierReviewSummary:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        status: { type: string, enum: [PENDING, APPROVING, APPROVED, REJECTED] }
+        createdAt: { type: string, format: date-time }
+
     Role:
       type: string
       enum: [CLIENT, TRANSPORTEUR, CHAUFFEUR, ADMINISTRATEUR]

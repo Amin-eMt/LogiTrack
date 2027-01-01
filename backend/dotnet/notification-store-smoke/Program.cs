@@ -54,8 +54,10 @@ Check(handler.Handle("ShipmentAssigned", assignedEventId.ToString(), assignedBod
 Check(eventStore.ListFor("owner", 0, 20).TotalItems == 0 &&
     eventStore.ListFor("driver-keycloak-sub", 0, 20).Items.Single().SourceEventId == assignedEventId,
     "only the assigned driver receives the notification");
-Check(!handler.Handle("OfferAccepted", Guid.NewGuid().ToString(), assignedBody),
-    "unhandled event types are ignored");
+var acceptedOfferBody = JsonSerializer.SerializeToUtf8Bytes(new { carrierUserId = "carrier-keycloak-sub" });
+Check(handler.Handle("OfferAccepted", Guid.NewGuid().ToString(), acceptedOfferBody) &&
+    eventStore.ListFor("carrier-keycloak-sub", 0, 20).Items.Single().Type == "OfferAccepted",
+    "accepted offer notifies the carrier");
 var wrongStatusBody = JsonSerializer.SerializeToUtf8Bytes(new
 {
     shipmentId = Guid.NewGuid(), driverUserId = "driver-keycloak-sub", status = "CANCELLED"
@@ -87,6 +89,27 @@ Check(ownerApi.MarkRead(foreign.Id) is NotFoundResult,
     "HTTP controller hides another account's notification");
 Check(ownerApi.MarkRead(first.Id) is NoContentResult,
     "HTTP controller marks the owner's notification as read");
+var feed = new InMemoryNotificationStore(TimeProvider.System);
+var feedHandler = new ShipmentAssignedNotificationHandler(feed);
+var requestEvent = Guid.NewGuid().ToString();
+feedHandler.Handle("ShipmentRequestCreated", requestEvent,
+    JsonSerializer.SerializeToUtf8Bytes(new { clientUserId = "request-owner" }));
+Check(feed.ListFor("request-owner", 0, 20).TotalItems == 1, "request owner receives confirmation");
+Check(feed.ListFor("unrelated-client", 0, 20).TotalItems == 0, "client cannot read carrier feed");
+var feedItem = feed.ListFor("carrier-one", 0, 20, true).Items.Single();
+Check(!feed.MarkRead(feedItem.Id, "unrelated-client"), "client cannot mark carrier feed read");
+Check(feed.MarkRead(feedItem.Id, "carrier-one", true), "carrier can read public request notification");
+Check(feed.ListFor("carrier-two", 0, 20, true).Items.Single().ReadAt is null, "feed read status is private per carrier");
+feedHandler.Handle("OfferCreated", Guid.NewGuid().ToString(),
+    JsonSerializer.SerializeToUtf8Bytes(new { clientUserId = "request-owner" }));
+Check(feed.ListFor("request-owner", 0, 20).TotalItems == 2, "offer notifies request owner");
+var acceptedEventId = Guid.NewGuid();
+var acceptedBody = JsonSerializer.SerializeToUtf8Bytes(new { carrierUserId = "carrier-one" });
+Check(feedHandler.Handle("OfferAccepted", acceptedEventId.ToString(), acceptedBody),
+    "accepted offer notifies the carrier");
+Check(feedHandler.Handle("OfferAccepted", acceptedEventId.ToString(), acceptedBody) &&
+    feed.ListFor("carrier-one", 0, 20, true).Items.Count(item => item.Type == "OfferAccepted") == 1,
+    "accepted-offer notification is idempotent");
 Console.WriteLine("Notification store smoke passed.");
 
 NotificationsController ControllerFor(string subject)

@@ -20,7 +20,8 @@ class IdentityFleetServiceApplicationTests {
     @DynamicPropertySource
     static void overrideDatasourceProperties(DynamicPropertyRegistry registry) {
         // Embedded H2 database for tests: no external infrastructure required.
-        registry.add("spring.datasource.url", () -> "jdbc:h2:mem:logitrack;DB_CLOSE_DELAY=-1");
+        registry.add("spring.datasource.url", () -> "jdbc:h2:mem:logitrack-smoke;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE;MODE=PostgreSQL;INIT=CREATE SCHEMA IF NOT EXISTS identity_fleet");
+        registry.add("spring.datasource.hikari.connection-init-sql", () -> "SET SCHEMA identity_fleet");
         registry.add("spring.datasource.username", () -> "sa");
         registry.add("spring.datasource.password", () -> "");
         registry.add("spring.datasource.driver-class-name", () -> "org.h2.Driver");

@@ -179,3 +179,17 @@ L'événement transmet seulement l'identifiant de la preuve conservée par Track
 4. **RabbitMQ réel** : la PFA doit-elle tourner avec RabbitMQ Docker, ou suffira-t-il de documenter le contrat
    et simuler l'émission pour la démo ?
 5. Les 3 événements **Tracking** d'Amine (à ajouter ici une fois convenus).
+
+## Parcours mobile � integration locale
+
+`OfferCreated` est publie dans la meme transaction que la proposition, via l'outbox Shipment.
+Payload : `requestId`, `offerId`, `clientUserId`, `carrierUserId` (identifiants UUID / sujets Keycloak).
+Les en-tetes event-id, event-type et schema-version suivent le format du poller Java existant.
+Notification avertit uniquement le proprietaire `clientUserId`.
+
+`ShipmentRequestCreated` confirme la publication a son proprietaire et alimente un fil
+commun de nouvelles demandes visible uniquement aux transporteurs authentifies.
+Le message du fil ne contient pas de donnees personnelles. La marque de lecture est propre
+a chaque compte. `ShipmentAssigned` avertit le transporteur et `TransportStarted` le client.
+La liste des missions est obtenue par `GET /api/shipments/missions`, independamment du fil.
+Les notifications restent en memoire dans cette demonstration, sans push systeme Android.

@@ -23,6 +23,14 @@ public class ShipmentAssignmentController {
         this.assignmentService = assignmentService;
     }
 
+    @GetMapping("/missions")
+    public ShipmentAssignmentService.MissionPage missions(@AuthenticationPrincipal Jwt caller,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "0") int page,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "20") int size) {
+        if (caller == null) throw new org.springframework.security.access.AccessDeniedException("Connexion requise");
+        return assignmentService.missions(caller.getSubject(), page, size);
+    }
+
     @PostMapping("/offers/{offerId}/accept")
     public ResponseEntity<ShipmentDto> accept(@PathVariable String offerId,
             @AuthenticationPrincipal Jwt caller) {
