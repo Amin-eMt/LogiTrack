@@ -107,6 +107,8 @@ services:
       # Fleet reservation client (pour Shipment)
       LOGITRACK_FLEET_RESERVATION_ENABLED: "true"
       LOGITRACK_FLEET_RESERVATION_BASE_URL: "http://identity-fleet-service:8081"
+    volumes:
+      - fleet-local-data:/app/data
     ports:
       - "127.0.0.1:18081:8081"
     depends_on:
@@ -131,7 +133,7 @@ services:
       dockerfile: Dockerfile
     environment:
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-local}
-      SPRING_DATASOURCE_URL: ${DATASOURCE_URL:-jdbc:h2:mem:logitrack;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE}
+      SPRING_DATASOURCE_URL: ${SHIPMENT_DATASOURCE_URL:-jdbc:h2:file:/app/data/shipment;MODE=PostgreSQL;DB_CLOSE_ON_EXIT=FALSE;DATABASE_TO_LOWER=TRUE}
       SPRING_DATASOURCE_USERNAME: ${DATASOURCE_USERNAME:-sa}
       SPRING_DATASOURCE_PASSWORD: ${DATASOURCE_PASSWORD:-}
       SPRING_DATASOURCE_DRIVER_CLASS_NAME: ${DATASOURCE_DRIVER_CLASS_NAME:-org.h2.Driver}
@@ -161,6 +163,8 @@ services:
       # Fleet reservation client
       LOGITRACK_FLEET_RESERVATION_ENABLED: "true"
       LOGITRACK_FLEET_RESERVATION_BASE_URL: "http://identity-fleet-service:8081"
+    volumes:
+      - shipment-local-data:/app/data
     ports:
       - "127.0.0.1:18082:8082"
     depends_on:
@@ -209,5 +213,7 @@ networks:
     driver: bridge
 
 volumes:
+  fleet-local-data:
+  shipment-local-data:
   pgdata:
   rabbitmq-data:

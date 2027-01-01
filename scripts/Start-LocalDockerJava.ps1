@@ -3,7 +3,7 @@
 Starts local Keycloak, Fleet and Shipment Docker services with matching JWT configuration.
 .DESCRIPTION
 Run from any directory. Uses ignored local secret files. Java's local profile
-uses H2 in memory, so recreating a Java container clears its demo records.
+uses persistent H2 files in dedicated Docker volumes.
 #>
 
 $ErrorActionPreference = 'Stop'
@@ -18,6 +18,22 @@ if (-not (Test-Path -LiteralPath $keycloakEnv)) {
 
 Push-Location $root
 $previousSecret = [Environment]::GetEnvironmentVariable('DEMO_SHIPMENT_SECRET', 'Process')
+$registrationPrevious = @{}
+$registrationFile = Join-Path $root '.env.registration'
+if (-not (Test-Path -LiteralPath $registrationFile)) { throw 'Configuration inscription absente : .env.registration' }
+$registrationLines = Get-Content -LiteralPath $registrationFile
+if (-not ($registrationLines | Where-Object { $_ -match '^REGISTRATION_DOCUMENT_KEY=.+$' })) {
+    $keyBytes = New-Object byte[] 32
+    $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+    try { $rng.GetBytes($keyBytes) } finally { $rng.Dispose() }
+    Add-Content -LiteralPath $registrationFile -Value ('REGISTRATION_DOCUMENT_KEY=' + [Convert]::ToBase64String($keyBytes))
+}
+foreach ($line in Get-Content -LiteralPath $registrationFile) {
+    if ($line -match '^(REGISTRATION_[A-Z_]+)=(.*)$') {
+        $registrationPrevious[$Matches[1]] = [Environment]::GetEnvironmentVariable($Matches[1], 'Process')
+        [Environment]::SetEnvironmentVariable($Matches[1], $Matches[2], 'Process')
+    }
+}
 try {
     docker network inspect $sharedNetwork *> $null
     if ($LASTEXITCODE -ne 0) {
@@ -74,5 +90,6 @@ try {
     Write-Output 'Keycloak, Fleet et Shipment sont prêts. Les jetons mobiles utilisent les audiences attendues.'
 } finally {
     [Environment]::SetEnvironmentVariable('DEMO_SHIPMENT_SECRET', $previousSecret, 'Process')
+    foreach ($key in $registrationPrevious.Keys) { [Environment]::SetEnvironmentVariable($key, $registrationPrevious[$key], 'Process') }
     Pop-Location
 }

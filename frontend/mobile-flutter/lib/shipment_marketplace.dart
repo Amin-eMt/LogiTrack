@@ -520,7 +520,6 @@ class _ShipmentMarketplaceState extends State<ShipmentMarketplace> {
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                Text('Expédition : ${_value(assignment, 'id')}'),
                 Text('Véhicule : ${_value(assignment, 'vehiclePlate')}'),
                 Wrap(
                   spacing: 8,

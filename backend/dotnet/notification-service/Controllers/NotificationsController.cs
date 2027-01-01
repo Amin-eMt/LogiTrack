@@ -9,6 +9,8 @@ namespace LogiTrack.NotificationService.Controllers;
 [Route("api/notifications")]
 public sealed class NotificationsController(InMemoryNotificationStore notifications) : ControllerBase
 {
+    private bool CarrierFeed => User.IsInRole("carrier") || User.IsInRole("transporteur");
+
     [HttpGet]
     public ActionResult<NotificationPage> List([FromQuery] int page = 0, [FromQuery] int size = 20)
     {
@@ -21,7 +23,7 @@ public sealed class NotificationsController(InMemoryNotificationStore notificati
         var subject = User.FindFirst("sub")?.Value;
         if (string.IsNullOrWhiteSpace(subject))
             return Forbid();
-        return Ok(notifications.ListFor(subject, page, size));
+        return Ok(notifications.ListFor(subject, page, size, CarrierFeed));
     }
 
     [HttpPut("{id:guid}/read")]
@@ -30,6 +32,6 @@ public sealed class NotificationsController(InMemoryNotificationStore notificati
         var subject = User.FindFirst("sub")?.Value;
         if (string.IsNullOrWhiteSpace(subject))
             return Forbid();
-        return notifications.MarkRead(id, subject) ? NoContent() : NotFound();
+        return notifications.MarkRead(id, subject, CarrierFeed) ? NoContent() : NotFound();
     }
 }

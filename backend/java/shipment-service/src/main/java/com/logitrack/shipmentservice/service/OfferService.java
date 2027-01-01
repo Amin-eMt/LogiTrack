@@ -22,13 +22,15 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class OfferService {
 
+    private final com.logitrack.shipmentservice.event.EventPublisher events;
     private final OfferRepository offerRepository;
     private final ShipmentRequestRepository requestRepository;
     private final FleetReservationClient fleetReservationClient;
 
     public OfferService(OfferRepository offerRepository,
             ShipmentRequestRepository requestRepository,
-            FleetReservationClient fleetReservationClient) {
+            FleetReservationClient fleetReservationClient, com.logitrack.shipmentservice.event.EventPublisher events) {
+        this.events = events;
         this.offerRepository = offerRepository;
         this.requestRepository = requestRepository;
         this.fleetReservationClient = fleetReservationClient;
@@ -39,6 +41,9 @@ public class OfferService {
         ShipmentRequest request = requestRepository.findById(UUID.fromString(dto.getRequestId()))
                 .orElseThrow(() -> new ResourceNotFoundException("Shipment request not found: " + dto.getRequestId()));
 
+        if (request.getStatus() != ShipmentRequest.Status.OPEN) {
+            throw new ResourceConflictException("Cette demande n'accepte plus de propositions.");
+        }
         // Refuse a proposal before it becomes visible to a client if its carrier
         // has not registered exactly one available vehicle in Fleet.
         var vehicle = fleetReservationClient.vehicleDetailsForCarrier(dto.getCarrierUserId());
@@ -56,6 +61,9 @@ public class OfferService {
                 dto.getEstimatedDeliveryDays());
         offer.setStatus(Status.PENDING);
         offer = offerRepository.save(offer);
+        events.publish(UUID.randomUUID(), "OfferCreated", 1, java.time.LocalDateTime.now(), request.getId(),
+                java.util.Map.of("requestId", request.getId(), "offerId", offer.getId(),
+                    "clientUserId", request.getClientUserId(), "carrierUserId", offer.getCarrierUserId()));
         return toDto(offer);
     }
 

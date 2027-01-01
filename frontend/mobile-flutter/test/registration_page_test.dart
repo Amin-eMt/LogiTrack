@@ -11,6 +11,10 @@ void main() {
     testWidgets('registers ${actor.apiValue} with the correct fields', (
       tester,
     ) async {
+      tester.view.physicalSize = const Size(800, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
       Map<String, dynamic>? submitted;
       await tester.pumpWidget(
         MaterialApp(
@@ -46,8 +50,16 @@ void main() {
         await tester.enterText(fields.at(i), values[i]);
       }
       if (actor == RegistrationActor.carrier) {
-        await tester.ensureVisible(find.text('Joindre permis / justificatif'));
-        await tester.tap(find.text('Joindre permis / justificatif'));
+        final documentButton = find.ancestor(
+          of: find.text('Joindre permis / justificatif'),
+          matching: find.byType(OutlinedButton),
+        );
+        await tester.scrollUntilVisible(
+          documentButton,
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.tap(documentButton);
         await tester.pumpAndSettle();
       }
       final button = find.text('Créer mon compte');

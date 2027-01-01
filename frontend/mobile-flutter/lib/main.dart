@@ -10,7 +10,6 @@ import 'package:flutter_appauth/flutter_appauth.dart';
 import 'device_location.dart';
 import 'session_claims.dart';
 import 'api_errors.dart';
-import 'carrier_fleet_setup.dart';
 import 'mobile_ui.dart';
 import 'my_profile_page.dart';
 import 'registration_page.dart';
@@ -189,12 +188,21 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
   String _message = '';
   bool _busy = false;
   Timer? _gpsTimer;
+  Timer? _inboxTimer;
   bool _gpsSharing = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _inboxTimer = Timer.periodic(const Duration(seconds: 10), (_) {
+      if (!mounted || _busy || _accessToken == null) return;
+      if (_claims?.isCarrier == true && _carrierFleetReady == true && _tab == 1) {
+        unawaited(_loadAssignedMissions());
+      } else if (_tab == 2) {
+        unawaited(_loadNotifications());
+      }
+    });
   }
 
   @override
@@ -334,15 +342,6 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
         });
       }
     }
-  }
-
-  void _carrierFleetCompleted() {
-    if (!mounted) return;
-    setState(() {
-      _carrierFleetReady = true;
-      _message = 'Véhicule enregistré. Vous pouvez maintenant proposer et recevoir des missions.';
-      _tab = -1;
-    });
   }
 
   Future<String?> _refreshAccessToken() {
@@ -493,6 +492,7 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
   void dispose() {
     _stopGpsSharing();
     WidgetsBinding.instance.removeObserver(this);
+    _inboxTimer?.cancel();
     _shipment.dispose();
     _latitude.dispose();
     _longitude.dispose();
@@ -679,7 +679,7 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
   });
 
   Future<void> _loadAssignedMissions() => _perform(() async {
-    final result = await _api('/api/notifications?page=0&size=100');
+    final result = await _api('/api/shipments/missions?page=0&size=100');
     if (result is! Map<String, dynamic> || result['items'] is! List) {
       throw const FormatException('Format des missions invalide');
     }
@@ -689,7 +689,7 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
             .whereType<Map<String, dynamic>>()
             .where(
               (item) =>
-                  item['type'] == 'ShipmentAssigned' &&
+                  item['status'] != 'CANCELLED' && item['status'] != 'DELIVERED' &&
                   item['shipmentId'] is String,
             )
             .toList();
@@ -826,12 +826,19 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
                 ),
               ] else if (_claims?.isCarrier == true &&
                   _carrierFleetReady == false) ...[
-                CarrierFleetSetupCard(
-                  gateway: gateway,
-                  accessToken: _accessToken!,
-                  refreshAccessToken: _refreshAccessToken,
-                  onSessionExpired: _expireSession,
-                  onCompleted: _carrierFleetCompleted,
+                PortalCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Icon(Icons.assignment_ind_outlined, color: teal, size: 36),
+                      const SizedBox(height: 16),
+                      const Text('Votre dossier nécessite une vérification', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
+                      const SizedBox(height: 12),
+                      const Text('Votre véhicule est enregistré lors de l’inscription. Si votre compte a déjà été validé, contactez l’administration pour rétablir votre dossier.'),
+                      const SizedBox(height: 16),
+                      OutlinedButton(onPressed: _busy ? null : _checkCarrierFleet, child: const Text('Vérifier mon dossier')),
+                    ],
+                  ),
                 ),
               ] else if (_claims?.isCarrier == true &&
                   _carrierFleetReady == null) ...[
@@ -986,9 +993,9 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          const Text(
-                            'Nouvelle mission attribuée',
-                            style: TextStyle(
+                          Text(
+                            '${mission['origin']} → ${mission['destination']}',
+                            style: const TextStyle(
                               color: ink,
                               fontWeight: FontWeight.w700,
                             ),

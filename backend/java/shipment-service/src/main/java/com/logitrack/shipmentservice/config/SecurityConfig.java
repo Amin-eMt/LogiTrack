@@ -39,6 +39,7 @@ public class SecurityConfig {
                 .requestMatchers("/actuator/health", "/actuator/info", "/v3/api-docs/**", "/swagger-ui/**").permitAll()
                 .requestMatchers("/internal/shipments/*/assignment").hasRole("TRACKING-SERVICE")
                 .requestMatchers("/internal/**").denyAll()
+                .requestMatchers(HttpMethod.GET, "/api/shipments/missions").hasAnyRole("CARRIER", "TRANSPORTEUR")
                 .requestMatchers(HttpMethod.POST, "/api/shipments/requests").hasRole("CLIENT")
                 .requestMatchers(HttpMethod.POST, "/api/shipments/requests/*/offers").hasAnyRole("CARRIER", "TRANSPORTEUR")
                 .requestMatchers(HttpMethod.POST, "/api/shipments/offers/*/accept").hasRole("CLIENT")

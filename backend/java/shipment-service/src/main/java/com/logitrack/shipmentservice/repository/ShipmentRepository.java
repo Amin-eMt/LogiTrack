@@ -11,6 +11,7 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public interface ShipmentRepository extends JpaRepository<Shipment, UUID> {
+    org.springframework.data.domain.Page<Shipment> findByDriverUserId(String driverUserId, org.springframework.data.domain.Pageable pageable);
 
     @Query("SELECT s FROM Shipment s WHERE s.request.id = :requestId")
     Shipment findByRequestId(@Param("requestId") UUID requestId);

@@ -25,6 +25,7 @@ import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class OfferServiceCapacityTest {
+    @Mock com.logitrack.shipmentservice.event.EventPublisher events;
     @Mock OfferRepository offers;
     @Mock ShipmentRequestRepository requests;
     @Mock FleetReservationClient fleet;
@@ -34,7 +35,7 @@ class OfferServiceCapacityTest {
     void rejectsOfferBeforePublicationWhenVehicleCapacityIsTooSmall() {
         UUID requestId = UUID.randomUUID();
         when(requests.findById(requestId)).thenReturn(Optional.of(
-                new ShipmentRequest("client-sub", "Tanger", "Casa", "Colis", 45)));
+                request(requestId)));
         when(fleet.vehicleDetailsForCarrier("carrier-sub"))
                 .thenReturn(new FleetReservationClient.VehicleDetails("CAR-1", 40));
 
@@ -48,16 +49,22 @@ class OfferServiceCapacityTest {
     void acceptsOfferWhenVehicleCapacityCoversRequestWeight() {
         UUID requestId = UUID.randomUUID();
         when(requests.findById(requestId)).thenReturn(Optional.of(
-                new ShipmentRequest("client-sub", "Tanger", "Casa", "Colis", 45)));
+                request(requestId)));
         when(fleet.vehicleDetailsForCarrier("carrier-sub"))
                 .thenReturn(new FleetReservationClient.VehicleDetails("CAR-1", 250));
-        when(offers.save(any(Offer.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(offers.save(any(Offer.class))).thenAnswer(invocation -> { Offer saved = invocation.getArgument(0); saved.setId(UUID.randomUUID()); return saved; });
 
         var created = service.create(offer(requestId));
 
         assertThat(created.getStatus()).isEqualTo("PENDING");
         assertThat(created.getCarrierUserId()).isEqualTo("carrier-sub");
         verify(offers).save(any(Offer.class));
+    }
+
+    private ShipmentRequest request(UUID id) {
+        var request = new ShipmentRequest("client-sub", "Tanger", "Casa", "Colis", 45);
+        request.setId(id);
+        return request;
     }
 
     private CreateOfferDto offer(UUID requestId) {

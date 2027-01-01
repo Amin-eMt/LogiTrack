@@ -9,7 +9,7 @@ public sealed class ShipmentAssignedNotificationHandler(InMemoryNotificationStor
     {
         if (string.IsNullOrWhiteSpace(eventType))
             throw new InvalidDataException("Notification event requires x-logitrack.event-type header.");
-        if (eventType is not ("ShipmentAssigned" or "TransportStarted"))
+        if (eventType is not ("ShipmentAssigned" or "TransportStarted" or "OfferCreated" or "OfferAccepted" or "ShipmentRequestCreated"))
             return false;
 
         if (!Guid.TryParse(eventId, out var parsedEventId) || parsedEventId == Guid.Empty)
@@ -17,6 +17,27 @@ public sealed class ShipmentAssignedNotificationHandler(InMemoryNotificationStor
 
         using var document = JsonDocument.Parse(body);
         var payload = document.RootElement;
+        if (eventType == "OfferAccepted")
+        {
+            if (!TryReadString(payload, "carrierUserId", out var carrierUserId))
+                throw new InvalidDataException("OfferAccepted requires carrierUserId.");
+            store.Add(carrierUserId, eventType, "Offre accept\\u00e9e",
+                "Le client a accept\\u00e9 votre proposition. Votre mission est pr\\u00eate \u00e0 d\\u00e9marrer.", parsedEventId);
+            return true;
+        }
+
+        if (eventType is "OfferCreated" or "ShipmentRequestCreated")
+        {
+            if (!TryReadString(payload, "clientUserId", out var owner))
+                throw new InvalidDataException("Request event requires clientUserId.");
+            store.Add(owner, eventType,
+                eventType == "OfferCreated" ? "Nouvelle proposition" : "Demande publiée",
+                eventType == "OfferCreated" ? "Un transporteur a proposé un prix. Consultez vos demandes." : "Votre demande est visible par les transporteurs.", parsedEventId);
+            if (eventType == "ShipmentRequestCreated")
+                store.Add("@carriers", eventType, "Nouvelle demande de transport",
+                    "Une nouvelle demande est disponible. Consultez les demandes pour proposer votre prix.", parsedEventId);
+            return true;
+        }
         if (payload.ValueKind != JsonValueKind.Object ||
             !payload.TryGetProperty("shipmentId", out var shipmentIdValue) ||
             !Guid.TryParse(shipmentIdValue.GetString(), out var shipmentId) || shipmentId == Guid.Empty)
