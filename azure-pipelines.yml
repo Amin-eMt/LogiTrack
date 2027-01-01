@@ -49,6 +49,9 @@ stages:
         versionSpec: '22.20.0'
     - script: npm ci
       workingDirectory: frontend/web-angular
+    - script: npm run test:positions
+      workingDirectory: frontend/web-angular
+      displayName: Test position updates
     - script: npm run build
       workingDirectory: frontend/web-angular
 - stage: Containers

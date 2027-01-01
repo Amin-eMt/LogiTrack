@@ -44,3 +44,24 @@ avec les changements du commit `b91a2ce`.
 
 Cette validation ne couvre pas le parcours métier complet. Une exécution
 Azure Pipelines reste à réaliser sur le dépôt connecté.
+
+## Vérification des tâches Validate du pipeline
+
+Le 1er janvier 2027, les commandes ont été exécutées dans des conteneurs
+temporaires avec les versions utilisées par le pipeline.
+
+| Contrôle | Résultat |
+|---|---|
+| Maven 3.9.9 / Java 21, `verify` Fleet et Shipment | Succès pour les deux services |
+| .NET 10, build Release | Succès, 0 erreur et 0 avertissement |
+| .NET, `notification-store-smoke` | Succès |
+| Node 22.20.0, `npm ci` et `npm run build` | Succès |
+| Angular, `npm run test:positions` | 3 tests réussis |
+
+Les tests Java ont utilisé le profil local et OAuth2 désactivé, comme dans
+le pipeline. La validation des jetons et le parcours métier complet demandent
+une démonstration séparée avec Keycloak et les services associés.
+Le cache Maven natif du poste ne contenait pas toutes les dépendances et
+la restauration NuGet native était bloquée par le réseau du poste. Les
+conteneurs temporaires ont permis de vérifier les commandes avec leurs
+dépendances. L’exécution sur un agent Azure reste à confirmer.
