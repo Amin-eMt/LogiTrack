@@ -1,0 +1,51 @@
+{
+  "dateUtc": "2027-01-02T13:13:08.981448+00:00",
+  "source": "PR 30, commit acd3350 ; stack locale isolée",
+  "codeSortie": 0,
+  "etapes": [
+    {
+      "etape": "Inscription client",
+      "http": 201
+    },
+    {
+      "etape": "Inscription transporteur",
+      "http": 202
+    },
+    {
+      "etape": "Validation administrateur",
+      "http": 200
+    },
+    {
+      "etape": "Profil Fleet et véhicule",
+      "http": 200
+    },
+    {
+      "etape": "Demande",
+      "http": 200
+    },
+    {
+      "etape": "Offre",
+      "http": 200
+    },
+    {
+      "etape": "Acceptation et réservation",
+      "http": 200
+    },
+    {
+      "etape": "Démarrage mission",
+      "http": 204
+    },
+    {
+      "etape": "Position GPS",
+      "http": 204
+    },
+    {
+      "etape": "SignalR : position reçue",
+      "resultat": "OK"
+    },
+    {
+      "etape": "Notification",
+      "http": 200
+    }
+  ]
+}

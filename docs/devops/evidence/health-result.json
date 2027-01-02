@@ -1,0 +1,35 @@
+{
+  "timestampUtc": "2027-01-02T13:13:08.963304+00:00",
+  "services": [
+    {
+      "path": "/health",
+      "httpStatus": 200,
+      "healthy": true,
+      "latencyMs": 33
+    },
+    {
+      "path": "/health/identity-fleet",
+      "httpStatus": 200,
+      "healthy": true,
+      "latencyMs": 21
+    },
+    {
+      "path": "/health/shipment",
+      "httpStatus": 200,
+      "healthy": true,
+      "latencyMs": 7
+    },
+    {
+      "path": "/health/tracking",
+      "httpStatus": 200,
+      "healthy": true,
+      "latencyMs": 28
+    },
+    {
+      "path": "/health/notifications",
+      "httpStatus": 200,
+      "healthy": true,
+      "latencyMs": 19
+    }
+  ]
+}
