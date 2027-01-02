@@ -16,6 +16,7 @@ builder.Services.AddSingleton<InMemoryDeliveryStore>();
 builder.Services.AddSingleton<InMemoryIncidentStore>();
 builder.Services.AddSingleton<PositionBroadcastSequencer>();
 builder.Services.AddScoped<MissionStartService>();
+builder.Services.AddSingleton<TransportStartedEventPublisher>();
 builder.Services.AddScoped<GpsIngestionService>();
 builder.Services.AddSingleton<TimeProvider>(TimeProvider.System);
 builder.Services.AddScoped<DeliveryService>();

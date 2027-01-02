@@ -57,7 +57,7 @@ public sealed class RabbitMqNotificationConsumer(
                         var handled = handler.Handle(eventType, eventId, message.Body);
                         await channel.BasicAckAsync(message.DeliveryTag, multiple: false, stoppingToken);
                         if (handled)
-                            logger.LogInformation("Processed ShipmentAssigned event {EventId}.", eventId);
+                            logger.LogInformation("Processed {EventType} event {EventId}.", eventType, eventId);
                     }
                     catch (Exception exception) when (exception is not OperationCanceledException)
                     {

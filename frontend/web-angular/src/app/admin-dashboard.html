@@ -1,0 +1,83 @@
+<section class="admin-page">
+  <header class="admin-heading">
+    <div>
+      <p class="admin-eyebrow">ESPACE DE PILOTAGE</p>
+      <h1>Tableau de bord</h1>
+      <p class="admin-intro">Suivez les comptes LogiTrack et accédez rapidement à leur gestion.</p>
+    </div>
+    <button class="admin-refresh" [disabled]="loading()" (click)="refresh()">
+      <span aria-hidden="true">↻</span> Actualiser
+    </button>
+  </header>
+
+  @if (error()) {
+    <p class="admin-error" role="alert">{{ error() }}</p>
+  }
+
+  <div class="admin-kpis" aria-label="Indicateurs des comptes">
+    <article class="admin-kpi total">
+      <span class="kpi-icon" aria-hidden="true">◎</span>
+      <span class="kpi-label">Comptes enregistrés</span>
+      <strong>{{ loading() ? '…' : totalUsers() }}</strong>
+      <small>Profils présents dans LogiTrack</small>
+    </article>
+    <article class="admin-kpi client">
+      <span class="kpi-icon" aria-hidden="true">↗</span>
+      <span class="kpi-label">Expéditeurs</span>
+      <strong>{{ loading() ? '…' : clients() }}</strong>
+      <small>Comptes clients</small>
+    </article>
+    <article class="admin-kpi carrier">
+      <span class="kpi-icon" aria-hidden="true">▰</span>
+      <span class="kpi-label">Transporteurs</span>
+      <strong>{{ loading() ? '…' : carriers() }}</strong>
+      <small>Comptes transporteurs</small>
+    </article>
+    <article class="admin-kpi admin">
+      <span class="kpi-icon" aria-hidden="true">✦</span>
+      <span class="kpi-label">Administrateurs</span>
+      <strong>{{ loading() ? '…' : administrators() }}</strong>
+      <small>Comptes de gestion</small>
+    </article>
+  </div>
+
+  <div class="admin-columns">
+    <section class="admin-panel account-overview">
+      <div class="panel-heading">
+        <div><p class="admin-eyebrow">ANNUAIRE</p><h2>Comptes utilisateurs</h2></div>
+        <button class="admin-link" (click)="manageAccounts.emit()">Gérer les comptes <span aria-hidden="true">↗</span></button>
+      </div>
+      @if (loading()) {
+        <p class="admin-muted" role="status">Chargement des comptes…</p>
+      } @else if (users().length === 0 && !error()) {
+        <p class="admin-muted">Aucun profil utilisateur n’est encore enregistré.</p>
+      } @else {
+        <div class="account-table-wrap">
+          <table class="account-table">
+            <thead><tr><th>Utilisateur</th><th>Adresse e-mail</th><th>Rôle</th></tr></thead>
+            <tbody>
+              @for (user of users().slice(0, 6); track user.id) {
+                <tr>
+                  <td><strong>{{ displayName(user) }}</strong></td>
+                  <td>{{ user.email }}</td>
+                  <td><span class="role-pill" [class]="'role-pill role-' + user.role.toLowerCase()">{{ roleLabel(user.role) }}</span></td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        @if (users().length > 6) {
+          <p class="admin-muted table-footnote">{{ users().length - 6 }} autres comptes dans l’annuaire.</p>
+        }
+      }
+    </section>
+
+    <aside class="admin-panel admin-actions">
+      <p class="admin-eyebrow">ACTIONS RAPIDES</p>
+      <h2>Administration</h2>
+      <p class="admin-muted">Consultez les profils, créez un compte de démonstration ou associez un transporteur à son profil.</p>
+      <button class="primary-action" (click)="manageAccounts.emit()">Ouvrir la gestion des comptes <span aria-hidden="true">→</span></button>
+      <div class="admin-note"><span class="note-mark" aria-hidden="true">i</span><p>Les inscriptions publiques ne donnent pas accès à l’administration. Le rôle administrateur est attribué par configuration sécurisée.</p></div>
+    </aside>
+  </div>
+</section>

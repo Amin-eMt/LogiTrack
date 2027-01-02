@@ -1,109 +1,69 @@
 <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
   <symbol id="icon-home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10h-6v-6H9v6H3z"/></symbol>
-  <symbol id="icon-shipments" viewBox="0 0 24 24"><path d="m3 7 9-4 9 4-9 5zM3 7v10l9 4 9-4V7M12 12v9"/></symbol>
-  <symbol id="icon-fleet" viewBox="0 0 24 24"><path d="M2 6h12v11H2zM14 10h4l4 4v3h-8z"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/></symbol>
-  <symbol id="icon-tracking" viewBox="0 0 24 24"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0z"/><circle cx="12" cy="10" r="3"/></symbol>
-  <symbol id="icon-notifications" viewBox="0 0 24 24"><path d="M5 17h14l-2-4V9a5 5 0 0 0-10 0v4zM10 20h4"/></symbol>
   <symbol id="icon-accounts" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21v-2a7 7 0 0 1 14 0v2M16 4a4 4 0 0 1 0 8M18 15a6 6 0 0 1 4 6"/></symbol>
+  <symbol id="icon-review" viewBox="0 0 24 24"><path d="M4 4h16v16H4zM8 8h8M8 12h8M8 16h5"/></symbol>
+  <symbol id="icon-profile" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
 </svg>
 <div class="shell">
   <aside class="sidebar">
-    <button class="brandmark" (click)="navigate('home')" aria-label="LogiTrack, accueil">
+    <button class="brandmark" (click)="navigate('home')" aria-label="LogiTrack, tableau de bord">
       <span class="brand-icon"><svg viewBox="0 0 36 36" aria-hidden="true"><path d="M8 7v20h18"/><circle cx="27" cy="27" r="3"/><circle cx="8" cy="7" r="3"/></svg></span>
-      <span class="brand-name">logi<span class="brand-accent">track</span><small>Transport intelligence</small></span>
+      <span class="brand-name">logi<span class="brand-accent">track</span><small>Administration</small></span>
     </button>
-    <div class="nav-caption">ESPACE LOGISTIQUE</div>
-    <nav aria-label="Navigation principale">
-      @for (link of links; track link.id) {
-        @if (link.id !== 'accounts' || auth.actor()?.admin) {
-        <button class="nav-item" [class.active]="section() === link.id"
-          [attr.aria-current]="section() === link.id ? 'page' : null" (click)="navigate(link.id)">
-          <svg class="ui-icon" aria-hidden="true"><use [attr.href]="'#icon-' + link.id"/></svg>{{ link.label }}
+    @if (auth.actor()?.admin) {
+      <div class="nav-caption">CONSOLE ADMIN</div>
+      <nav aria-label="Navigation administration">
+        <button class="nav-item" [class.active]="section() === 'home'" [attr.aria-current]="section() === 'home' ? 'page' : null" (click)="navigate('home')">
+          <svg class="ui-icon" aria-hidden="true"><use href="#icon-home"/></svg>Tableau de bord
         </button>
-        }
-      }
-    </nav>
-    <div class="sidebar-footer"><span class="status-dot"></span> LogiTrack <small>Plateforme de transport</small></div>
+        <button class="nav-item" [class.active]="section() === 'accounts'" [attr.aria-current]="section() === 'accounts' ? 'page' : null" (click)="navigate('accounts')">
+          <svg class="ui-icon" aria-hidden="true"><use href="#icon-accounts"/></svg>Gestion des comptes
+        </button>
+        <button class="nav-item" [class.active]="section() === 'reviews'" [attr.aria-current]="section() === 'reviews' ? 'page' : null" (click)="navigate('reviews')">
+          <svg class="ui-icon" aria-hidden="true"><use href="#icon-review"/></svg>Dossiers transporteurs
+        </button>
+        <button class="nav-item" [class.active]="section() === 'profile'" [attr.aria-current]="section() === 'profile' ? 'page' : null" (click)="navigate('profile')">
+          <svg class="ui-icon" aria-hidden="true"><use href="#icon-profile"/></svg>Mon profil
+        </button>
+      </nav>
+    }
+    <div class="sidebar-footer"><span class="status-dot"></span> LogiTrack <small>Console d’administration</small></div>
   </aside>
   <div class="workspace">
     <header class="topbar">
-      <div><span class="eyebrow">PORTAIL LOGITRACK</span><p>{{ auth.authenticated() ? 'Espace de travail' : 'Bienvenue à bord' }}</p></div>
+      <div><span class="eyebrow">LOGITRACK · ADMINISTRATION</span><p>{{ auth.authenticated() ? 'Console de gestion' : 'Accès administrateur' }}</p></div>
       @if (auth.authenticated()) {
-        <div class="account-actions"><div class="account-identity"><strong>{{ auth.actor()?.name }}</strong><small>
-          @if (auth.actor()?.client) { Expéditeur }
-          @if (auth.actor()?.carrier) { Transporteur }
-          @if (auth.actor()?.admin) { Administrateur }
-          @if (!auth.actor()?.client && !auth.actor()?.carrier && !auth.actor()?.admin) { Compte LogiTrack }
-        </small></div>
+        <div class="account-actions"><div class="account-identity"><strong>{{ auth.actor()?.name }}</strong><small>{{ auth.actor()?.admin ? 'Administrateur' : 'Accès non autorisé' }}</small></div>
           <button class="quiet" (click)="auth.logout()">Déconnexion</button></div>
-      } @else {
-        <button (click)="login()">Se connecter</button>
       }
     </header>
     <main>
       @if (auth.error() && loginAttempted()) { <p role="alert">{{ auth.error() }}</p> }
-      @if (section() === 'home') {
-        @if (auth.actor()?.carrier) {
-          <section class="content-card">
-            <h2>Votre véhicule de transport</h2>
-            <p>Complétez ou consultez votre inscription Fleet avant de proposer un transport.</p>
-            <button (click)="navigate('fleet')">Mon inscription et mon véhicule</button>
-          </section>
-        }
-        <section class="hero">
-          <div class="hero-copy">
-            <p class="hero-label"><span class="status-dot"></span> ESPACE LOGISTIQUE</p>
-            <h1>Chaque livraison<br> a <em>son histoire.</em><br> Suivez la vôtre.</h1>
-            <p>Gérez vos demandes, comparez les offres et suivez vos expéditions depuis un espace commun.</p>
-            <div class="hero-actions">
-              <button class="light-button" (click)="navigate('shipments')">Demandes et offres →</button>
-              @if (!auth.authenticated()) { <button class="hero-secondary" (click)="login()">Se connecter</button> }
-            </div>
-          </div>
-          <div class="map-art" role="img" aria-label="Illustration d’un trajet de transport, sans données GPS réelles">
-            <div class="map-top"><div class="map-title">APERÇU DU PARCOURS</div><span class="map-dots" aria-hidden="true">•••</span></div>
-            <div class="route-canvas">
-              <svg viewBox="0 0 420 230" aria-hidden="true">
-                <path class="route-shadow" d="M42 172 C94 174 102 108 157 119 S239 165 270 104 S325 56 374 47"/>
-                <path class="route-line" d="M42 172 C94 174 102 108 157 119 S239 165 270 104 S325 56 374 47"/>
-                <circle cx="42" cy="172" r="9" fill="#087b71" stroke="white" stroke-width="4"/>
-                <circle cx="374" cy="47" r="9" fill="#dc8967" stroke="white" stroke-width="4"/>
-                <circle cx="270" cy="104" r="11" fill="#087b71" stroke="white" stroke-width="4"/>
-              </svg>
-              <div class="place-tag place-origin"><span>Départ</span><strong>Rabat</strong></div>
-              <div class="place-tag place-destination"><span>Arrivée</span><strong>Casablanca</strong></div>
-              <span class="route-pin" aria-hidden="true">↗</span>
-            </div>
-            <div class="map-caption"><span class="map-caption-icon" aria-hidden="true">▰</span><span><strong>Une route, une vue d’ensemble.</strong><small>Illustration, sans données GPS réelles</small></span><span class="map-caption-arrow" aria-hidden="true">↗</span></div>
-          </div>
-          <div class="hero-progress" aria-label="Étapes du transport"><span>01 <b>DEMANDE</b></span><span>02 <b>OFFRE</b></span><span>03 <b>MISSION</b></span><span>04 <b>SUIVI</b></span></div>
+      @if (!auth.authenticated()) {
+        <section class="admin-login-gate">
+          <div class="admin-login-mark" aria-hidden="true">LT</div>
+          <p class="eyebrow">ESPACE SÉCURISÉ</p>
+          <h1>Console d’administration</h1>
+          <p>Connectez-vous avec le compte administrateur LogiTrack pour consulter les indicateurs et gérer les comptes.</p>
+          <button (click)="login()">Se connecter en tant qu’administrateur</button>
+          <small>L’accès est réservé aux comptes auxquels le rôle admin a été attribué.</small>
         </section>
-        <div class="section-heading"><div><p class="eyebrow">UNE PLATEFORME, PLUSIEURS PARCOURS</p><h2>Avancez à votre rythme.</h2></div><p class="section-note">Choisissez l’action qui correspond à votre rôle.</p></div>
-        <div class="feature-grid">
-          <button class="feature" (click)="navigate('shipments')"><span class="feature-number">01</span><span class="feature-icon"><svg class="ui-icon" aria-hidden="true"><use href="#icon-shipments"/></svg></span><strong>Demandes et offres</strong><span>Publier une demande et comparer les propositions.</span><b>Accéder aux demandes <i aria-hidden="true">↗</i></b></button>
-          <button class="feature" (click)="navigate('fleet')"><span class="feature-number">02</span><span class="feature-icon amber"><svg class="ui-icon" aria-hidden="true"><use href="#icon-fleet"/></svg></span><strong>Gestion de flotte</strong><span>Gérer les chauffeurs et les véhicules.</span><b>Voir la flotte <i aria-hidden="true">↗</i></b></button>
-          <button class="feature" (click)="navigate('tracking')"><span class="feature-number">03</span><span class="feature-icon blue"><svg class="ui-icon" aria-hidden="true"><use href="#icon-tracking"/></svg></span><strong>Suivi de mission</strong><span>Consulter la dernière position d’une expédition.</span><b>Ouvrir le suivi <i aria-hidden="true">↗</i></b></button>
-          <button class="feature" (click)="navigate('notifications')"><span class="feature-number">04</span><span class="feature-icon purple"><svg class="ui-icon" aria-hidden="true"><use href="#icon-notifications"/></svg></span><strong>Vos notifications</strong><span>Retrouver les informations de votre compte.</span><b>Voir les notifications <i aria-hidden="true">↗</i></b></button>
-        </div>
-      } @else if (!auth.authenticated()) {
-        <section class="content-card"><h1>Connexion requise</h1>
-          <p>Connectez-vous avec votre compte LogiTrack pour accéder à cet espace.</p>
-          <button (click)="login()">Se connecter</button></section>
-      } @else if (section() === 'shipments') {
-        @if (auth.actor(); as actor) {
-          @if (actor.client || actor.carrier) { <app-shipments [actor]="actor" (trackShipment)="trackShipment($event)" /> }
-          @else { <p role="alert">Cet espace est réservé aux clients et transporteurs.</p> }
-        } @else { <p role="alert">Identité indisponible. Reconnectez-vous.</p> }
-      } @else if (section() === 'fleet') {
-        @if (auth.actor(); as actor) {
-          @if (actor.carrier || actor.admin) { <app-fleet [actor]="actor" /> }
-          @else { <p role="alert">La gestion de flotte est réservée aux transporteurs et administrateurs.</p> }
-        } @else { <p role="alert">Identité indisponible. Reconnectez-vous.</p> }
-      } @else if (section() === 'accounts') {
-        @if (auth.actor()?.admin) { <app-accounts /> }
-        @else { <p role="alert">Accès administrateur requis.</p> }
+      } @else if (!auth.actor()?.admin) {
+        <section class="admin-login-gate denied" role="alert">
+          <div class="admin-login-mark" aria-hidden="true">!</div>
+          <p class="eyebrow">ACCÈS REFUSÉ</p>
+          <h1>Cette console est réservée à l’administration</h1>
+          <p>Utilisez l’application mobile LogiTrack pour les parcours expéditeur et transporteur.</p>
+          <button class="quiet" (click)="auth.logout()">Changer de compte</button>
+        </section>
+      } @else if (section() === 'home') {
+        <app-admin-dashboard (manageAccounts)="navigate('accounts')" />
+      } @else if (section() === 'reviews') {
+        <app-carrier-reviews />
+      } @else if (section() === 'profile') {
+        <app-admin-profile />
       } @else {
-        <app-workspace [section]="section()" [initialShipmentId]="trackingId()" />
+        <app-accounts />
       }
     </main>
   </div>

@@ -32,18 +32,30 @@ public class HttpFleetReservationClient implements FleetReservationClient {
         this.baseUrl = baseUrl;
     }
 
-    private record CarrierVehicle(String vehiclePlate) { }
+    private record CarrierVehicle(String vehiclePlate, Integer capacityKg) { }
 
     @Override
     public String vehiclePlateForCarrier(String carrierUserId) {
+        CarrierVehicle vehicle = vehicleDetails(carrierUserId);
+        return vehicle.vehiclePlate();
+    }
+
+    @Override
+    public VehicleDetails vehicleDetailsForCarrier(String carrierUserId) {
+        CarrierVehicle vehicle = vehicleDetails(carrierUserId);
+        return new VehicleDetails(vehicle.vehiclePlate(), vehicle.capacityKg());
+    }
+
+    private CarrierVehicle vehicleDetails(String carrierUserId) {
         try {
             CarrierVehicle vehicle = restClient.get()
                     .uri(baseUrl + "/api/reservations/vehicle-by-carrier/{carrierUserId}", carrierUserId)
                     .retrieve().body(CarrierVehicle.class);
-            if (vehicle == null || vehicle.vehiclePlate() == null || vehicle.vehiclePlate().isBlank()) {
+            if (vehicle == null || vehicle.vehiclePlate() == null || vehicle.vehiclePlate().isBlank()
+                    || vehicle.capacityKg() == null) {
                 throw new FleetReservationException("Fleet returned no vehicle plate");
             }
-            return vehicle.vehiclePlate();
+            return vehicle;
         } catch (HttpStatusCodeException ex) {
             if (ex.getStatusCode().value() == 404 || ex.getStatusCode().value() == 409) {
                 throw new ResourceConflictException("Le transporteur doit avoir un seul véhicule disponible. Vérifiez son inscription Fleet.", ex);

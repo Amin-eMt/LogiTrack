@@ -35,8 +35,8 @@ export class AuthService {
       issuer,
       clientId: 'logitrack-web',
       responseType: 'code',
-      redirectUri: 'http://localhost:4200/auth/callback',
-      postLogoutRedirectUri: 'http://localhost:4200/',
+      redirectUri: `${window.location.origin}/auth/callback`,
+      postLogoutRedirectUri: `${window.location.origin}/`,
       scope: 'openid profile email',
       requireHttps: false, // Local development only.
       showDebugInformation: false,
@@ -58,7 +58,15 @@ export class AuthService {
       await this.initialize();
       if (!this.oauth.loginUrl) return;
     }
-    this.oauth.initCodeFlow();
+    this.oauth.initCodeFlow(undefined, { ui_locales: 'fr' });
+  }
+
+  async register(): Promise<void> {
+    if (!this.oauth.loginUrl) {
+      await this.initialize();
+      if (!this.oauth.loginUrl) return;
+    }
+    this.oauth.initCodeFlow(undefined, { prompt: 'create', ui_locales: 'fr' });
   }
 
   logout(): void {

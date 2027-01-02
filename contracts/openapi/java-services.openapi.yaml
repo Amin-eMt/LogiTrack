@@ -36,6 +36,133 @@ tags:
   - name: Offres
   - name: Affectation
 paths:
+  /api/shipments/missions:
+    get:
+      summary: Missions du transporteur authentifie
+      description: Le sujet JWT determine le transporteur. La liste vient de Shipment et ne depend pas des notifications.
+      parameters:
+        - {name: page, in: query, schema: {type: integer, minimum: 0, default: 0}}
+        - {name: size, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
+      responses:
+        '200':
+          description: Missions appartenant au transporteur
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  page: {type: integer}
+                  size: {type: integer}
+                  totalItems: {type: integer, format: int64}
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        shipmentId: {type: string, format: uuid}
+                        requestId: {type: string, format: uuid}
+                        origin: {type: string}
+                        destination: {type: string}
+                        vehiclePlate: {type: string}
+                        status: {type: string, enum: [ASSIGNED, IN_TRANSIT, DELIVERED, CANCELLED]}
+        '401': {description: Connexion requise}
+        '403': {description: Compte transporteur requis}
+
+  /api/registrations:
+    post:
+      tags: [Utilisateurs]
+      operationId: registerAccount
+      security: []
+      description: Client actif immédiatement, transporteur désactivé dans Keycloak jusqu’à validation.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegistrationInput' }
+          multipart/form-data:
+            schema:
+              type: object
+              required: [registration, document]
+              properties:
+                registration: { $ref: '#/components/schemas/RegistrationInput' }
+                document: { type: string, format: binary, description: PDF JPEG ou PNG de 5 Mo maximum }
+            encoding:
+              registration: { contentType: application/json }
+      responses:
+        '201':
+          description: Client actif
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RegistrationResult' }
+        '202':
+          description: Transporteur en attente
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RegistrationResult' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { description: Fichier trop volumineux }
+        '429': { description: Trop de tentatives }
+        '503': { description: Keycloak ou chiffrement indisponible }
+  /api/admin/carrier-registrations:
+    get:
+      tags: [Transporteurs]
+      description: Liste paginée des dossiers PENDING et APPROVING, administrateur requis.
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200': { description: Page de dossiers }
+        '401': { description: Authentification requise }
+        '403': { description: Rôle administrateur requis }
+  /api/admin/carrier-registrations/{id}/document:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      description: Téléchargement privé réservé aux administrateurs.
+      responses:
+        '200':
+          description: Justificatif en pièce jointe
+          content:
+            application/pdf: { schema: { type: string, format: binary } }
+            image/jpeg: { schema: { type: string, format: binary } }
+            image/png: { schema: { type: string, format: binary } }
+        '401': { description: Authentification requise }
+        '403': { description: Rôle administrateur requis }
+        '404': { description: Justificatif absent }
+        '503': { description: Déchiffrement indisponible }
+  /api/admin/carrier-registrations/{id}/approve:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      description: Active le compte Keycloak après validation. Réessayable en cas de panne.
+      responses:
+        '200':
+          description: Dossier traité
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CarrierReviewSummary' }
+        '401': { description: Authentification requise }
+        '403': { description: Rôle administrateur requis }
+        '404': { description: Dossier absent }
+        '409': { description: État incompatible }
+        '503': { description: Activation indisponible }
+  /api/admin/carrier-registrations/{id}/reject:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      description: Refuse le dossier et conserve le compte désactivé.
+      responses:
+        '200':
+          description: Dossier traité
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CarrierReviewSummary' }
+        '401': { description: Authentification requise }
+        '403': { description: Rôle administrateur requis }
+        '404': { description: Dossier absent }
+        '409': { description: État incompatible }
+        '503': { description: Activation indisponible }
   # ============ IDENTITY & FLEET ============
   /api/utilisateurs:
     get:
@@ -62,6 +189,35 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/Utilisateur' }
         '400': { $ref: '#/components/responses/ValidationError' }
+  /api/utilisateurs/me:
+    get:
+      tags: [Utilisateurs]
+      operationId: getMyProfile
+      summary: Retourne le profil associé au subject du jeton courant
+      responses:
+        '200':
+          description: Profil personnel (et véhicule pour un transporteur)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MyProfile' }
+        '401': { description: Jeton absent ou invalide }
+        '403': { description: Rôle LogiTrack requis }
+    put:
+      tags: [Utilisateurs]
+      operationId: updateMyProfile
+      summary: Modifie uniquement le profil de l’utilisateur authentifié
+      description: Le transporteur peut modifier son véhicule uniquement hors réservation active. L’e-mail et le rôle ne sont pas modifiables par cette opération.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MyProfileUpdate' }
+      responses:
+        '200': { description: Profil mis à jour }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { description: Jeton absent ou invalide }
+        '403': { description: Modification non autorisée pour le rôle }
+        '409': { description: Véhicule déjà réservé ou profil Fleet à compléter }
   /api/utilisateurs/{id}:
     get:
       tags: [Utilisateurs]
@@ -414,6 +570,27 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '403': { description: Rôle tracking-service requis }
+  /api/reservations/vehicle-by-carrier/{carrierUserId}:
+    get:
+      tags: [Réservations]
+      operationId: getAvailableVehicleForCarrier
+      summary: Retourne le véhicule disponible et sa capacité pour valider une offre
+      description: Endpoint interne utilisé par Shipment ; rôle realm tracking-service requis.
+      parameters:
+        - name: carrierUserId
+          in: path
+          required: true
+          schema: { type: string }
+          description: sub Keycloak du transporteur
+      responses:
+        '200':
+          description: Véhicule unique et disponible du transporteur
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CarrierVehicle' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '403': { description: Rôle tracking-service requis }
   /api/reservations/{shipmentId}:
     get:
       tags: [Réservations]
@@ -550,7 +727,8 @@ paths:
       description: >-
         Appel interne avec le compte de service Tracking. Le jeton Keycloak doit porter
         l'audience logitrack-shipment-api et le rôle de realm tracking-service.
-        driverUserId est le sub Keycloak du chauffeur. Tracking ne démarre que pour
+        driverUserId est le sub Keycloak du transporteur affecté, qui conduit son propre véhicule.
+        clientUserId identifie le client de la demande. Tracking ne démarre que pour
         une expédition ASSIGNED et le chauffeur correspondant. Une annulation ou
         réaffectation ultérieure doit invalider la session Tracking par notification ;
         le transport de cette notification reste à convenir.
@@ -607,6 +785,32 @@ components:
       schema: { type: string, format: uuid }
 
   schemas:
+    RegistrationInput:
+      type: object
+      additionalProperties: false
+      required: [nom, prenom, email, password, type]
+      properties:
+        nom: { type: string, minLength: 1, maxLength: 100 }
+        prenom: { type: string, minLength: 1, maxLength: 100 }
+        email: { type: string, format: email, maxLength: 255 }
+        password: { type: string, format: password, writeOnly: true, minLength: 8, maxLength: 128 }
+        type: { type: string, enum: [CLIENT, TRANSPORTEUR] }
+        immatriculation: { type: string, maxLength: 20, description: Requis pour un transporteur }
+        capaciteKg: { type: integer, minimum: 1, description: Requis pour un transporteur }
+    RegistrationResult:
+      type: object
+      properties:
+        role: { type: string, enum: [CLIENT, TRANSPORTEUR] }
+        status: { type: string, enum: [ACTIVE, PENDING] }
+        registrationId: { type: string, format: uuid, nullable: true }
+    CarrierReviewSummary:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        status: { type: string, enum: [PENDING, APPROVING, APPROVED, REJECTED] }
+        createdAt: { type: string, format: date-time }
+
     Role:
       type: string
       enum: [CLIENT, TRANSPORTEUR, CHAUFFEUR, ADMINISTRATEUR]
@@ -624,6 +828,29 @@ components:
         createdAt: { $ref: '#/components/schemas/DateTime' }
         updatedAt: { $ref: '#/components/schemas/DateTime' }
       required: [keycloakSub, email, role]
+
+    MyProfile:
+      type: object
+      properties:
+        subject: { type: string }
+        email: { type: string, format: email, readOnly: true }
+        prenom: { type: string }
+        nom: { type: string }
+        role: { $ref: '#/components/schemas/Role' }
+        carrierId: { type: string, nullable: true }
+        vehicleId: { type: string, nullable: true }
+        immatriculation: { type: string, nullable: true }
+        capaciteKg: { type: integer, nullable: true }
+      required: [subject, email, prenom, nom, role]
+
+    MyProfileUpdate:
+      type: object
+      properties:
+        prenom: { type: string, maxLength: 100 }
+        nom: { type: string, maxLength: 100 }
+        immatriculation: { type: string, maxLength: 20, description: Requis avec capaciteKg pour un transporteur }
+        capaciteKg: { type: integer, minimum: 1, description: Requis avec immatriculation pour un transporteur }
+      required: [prenom, nom]
 
     Transporteur:
       type: object
@@ -686,14 +913,21 @@ components:
 
     ReservationByResourceRequest:
       type: object
-      description: Réservation par identifiants métier, contrat appelé par Shipment.
+      description: Réservation appelée par Shipment. driverUserId doit être égal à carrierUserId, le sub du propriétaire de l'offre.
       properties:
         shipmentId: { type: string, format: uuid }
         carrierUserId: { type: string, description: sub Keycloak du transporteur de l'offre persistée }
-        driverUserId: { type: string, description: sub Keycloak du chauffeur }
+        driverUserId: { type: string, description: sub Keycloak du transporteur conduisant son véhicule }
         vehiclePlate: { type: string, description: = immatriculation du véhicule }
         weightKg: { type: integer, minimum: 1, description: Poids de la demande persistée }
       required: [shipmentId, driverUserId, vehiclePlate, carrierUserId, weightKg]
+
+    CarrierVehicle:
+      type: object
+      properties:
+        vehiclePlate: { type: string }
+        capacityKg: { type: integer, minimum: 1 }
+      required: [vehiclePlate, capacityKg]
 
     ShipmentRequestDto:
       type: object
@@ -702,6 +936,10 @@ components:
         clientUserId: { type: string }
         origin: { type: string }
         destination: { type: string }
+        originLatitude: { type: number, format: double, minimum: -90, maximum: 90 }
+        originLongitude: { type: number, format: double, minimum: -180, maximum: 180 }
+        destinationLatitude: { type: number, format: double, minimum: -90, maximum: 90 }
+        destinationLongitude: { type: number, format: double, minimum: -180, maximum: 180 }
         goodsDescription: { type: string }
         weightKg: { type: integer }
         status: { type: string, enum: [OPEN, ACCEPTED, CANCELLED] }
@@ -714,6 +952,10 @@ components:
         clientUserId: { type: string }
         origin: { type: string }
         destination: { type: string }
+        originLatitude: { type: number, format: double, minimum: -90, maximum: 90, nullable: true }
+        originLongitude: { type: number, format: double, minimum: -180, maximum: 180, nullable: true }
+        destinationLatitude: { type: number, format: double, minimum: -90, maximum: 90, nullable: true }
+        destinationLongitude: { type: number, format: double, minimum: -180, maximum: 180, nullable: true }
         goodsDescription: { type: string }
         weightKg: { type: integer, minimum: 1 }
       required: [clientUserId, origin, destination, goodsDescription, weightKg]
@@ -767,10 +1009,11 @@ components:
     InternalAssignmentDto:
       type: object
       additionalProperties: false
-      required: [shipmentId, driverUserId, status]
+      required: [shipmentId, driverUserId, status, clientUserId]
       properties:
         shipmentId: { type: string, format: uuid }
-        driverUserId: { type: string, description: sub Keycloak du chauffeur affecté }
+        driverUserId: { type: string, description: sub Keycloak du transporteur affecté qui est aussi le chauffeur }
+        clientUserId: { type: string, description: sub Keycloak du client de la demande }
         status: { type: string, enum: [ASSIGNED, IN_TRANSIT, DELIVERED, CANCELLED] }
 
     DateTime:

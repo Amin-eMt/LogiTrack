@@ -1,0 +1,26 @@
+name: logitrack-devops
+services:
+  identity-fleet:
+    build: ./backend/java/identity-fleet-service
+  shipment:
+    build: ./backend/java/shipment-service
+  gateway:
+    build:
+      context: ./backend/dotnet
+      args:
+        PROJECT: gateway/Gateway.csproj
+    command: ["Gateway.dll"]
+  tracking:
+    build:
+      context: ./backend/dotnet
+      args:
+        PROJECT: tracking-delivery-service/TrackingDeliveryService.csproj
+    command: ["TrackingDeliveryService.dll"]
+  notifications:
+    build:
+      context: ./backend/dotnet
+      args:
+        PROJECT: notification-service/NotificationService.csproj
+    command: ["NotificationService.dll"]
+  web:
+    build: ./frontend/web-angular

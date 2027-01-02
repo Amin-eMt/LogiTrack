@@ -1,22 +1,30 @@
 {
   "/api/utilisateurs": {
-    "target": "http://127.0.0.1:8081",
+    "target": "http://127.0.0.1:18081",
     "changeOrigin": true
   },
   "/api/transporteurs": {
-    "target": "http://127.0.0.1:8081",
+    "target": "http://127.0.0.1:18081",
     "changeOrigin": true
   },
   "/api/chauffeurs": {
-    "target": "http://127.0.0.1:8081",
+    "target": "http://127.0.0.1:18081",
     "changeOrigin": true
   },
   "/api/vehicules": {
-    "target": "http://127.0.0.1:8081",
+    "target": "http://127.0.0.1:18081",
+    "changeOrigin": true
+  },
+  "/api/admin/carrier-registrations/**": {
+    "target": "http://127.0.0.1:18081",
+    "changeOrigin": true
+  },
+  "/api/admin/carrier-registrations": {
+    "target": "http://127.0.0.1:18081",
     "changeOrigin": true
   },
   "/api/shipments/**": {
-    "target": "http://127.0.0.1:8082",
+    "target": "http://127.0.0.1:18082",
     "changeOrigin": true
   }
 }

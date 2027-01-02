@@ -6,6 +6,7 @@ import com.logitrack.shipmentservice.domain.Offer.Status;
 import com.logitrack.shipmentservice.domain.Shipment;
 import com.logitrack.shipmentservice.domain.ShipmentRequest;
 import com.logitrack.shipmentservice.dto.AcceptOfferDto;
+import com.logitrack.shipmentservice.dto.InternalAssignmentDto;
 import com.logitrack.shipmentservice.dto.ShipmentDto;
 import com.logitrack.shipmentservice.event.EventPublisher;
 import com.logitrack.shipmentservice.event.OfferAcceptedPayload;
@@ -75,8 +76,12 @@ public class ShipmentAssignmentService {
         if (request.getStatus() != ShipmentRequest.Status.OPEN) {
             throw new ResourceConflictException("Request is no longer open: " + request.getId());
         }
-        // Les ressources proviennent du transporteur enregistré sur l'offre.
-        String driverUserId = offer.getCarrierUserId();
+        // Le sujet du propriétaire de l'offre est aussi celui du chauffeur.
+        String carrierUserId = offer.getCarrierUserId();
+        if (carrierUserId == null || carrierUserId.isBlank()) {
+            throw new ResourceConflictException("Identité du transporteur de l'offre absente");
+        }
+        String driverUserId = carrierUserId;
 
         // Garde d'application contre la double expédition ; la contrainte d'unicité
         // en base (uq_shipment_request) est le garant final contre la concurrence.
@@ -123,7 +128,7 @@ public class ShipmentAssignmentService {
         // transaction : offre, demande et expédition reviennent à leur état antérieur.
         UUID shipmentId = shipment.getId();
         UUID reservationId = fleetReservationClient.reserve(shipmentId, driverUserId, vehiclePlate,
-                offer.getCarrierUserId(), request.getWeightKg());
+                carrierUserId, request.getWeightKg());
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCompletion(int status) {
@@ -175,6 +180,31 @@ public class ShipmentAssignmentService {
         Shipment shipment = shipmentRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Shipment not found: " + id));
         return toDto(shipment);
+    }
+
+    @Transactional(readOnly = true)
+    public InternalAssignmentDto findInternalAssignmentById(UUID id) {
+        Shipment shipment = shipmentRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Shipment not found: " + id));
+        return new InternalAssignmentDto(shipment.getId(), shipment.getDriverUserId(),
+                shipment.getStatus().name(), shipment.getRequest().getClientUserId());
+    }
+
+    public record Mission(java.util.UUID shipmentId, java.util.UUID requestId,
+            String origin, String destination, String vehiclePlate, String status) {}
+    public record MissionPage(java.util.List<Mission> items, int page, int size, long totalItems) {}
+
+    @Transactional(readOnly = true)
+    public MissionPage missions(String subject, int page, int size) {
+        if (subject == null || subject.isBlank()) throw new AccessDeniedException("Connexion requise");
+        if (page < 0 || size < 1 || size > 100) throw new IllegalArgumentException("Pagination invalide");
+        var result = shipmentRepository.findByDriverUserId(subject,
+                org.springframework.data.domain.PageRequest.of(page, size,
+                        org.springframework.data.domain.Sort.by("createdAt", "id").descending()));
+        var items = result.map(s -> new Mission(s.getId(), s.getRequest().getId(),
+                s.getRequest().getOrigin(), s.getRequest().getDestination(),
+                s.getVehiclePlate(), s.getStatus().name())).getContent();
+        return new MissionPage(items, page, size, result.getTotalElements());
     }
 
     private ShipmentDto toDto(Shipment shipment) {

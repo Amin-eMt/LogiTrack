@@ -2,9 +2,14 @@ import 'dart:convert';
 
 /// Claims are used to tailor the UI. APIs must validate and authorize the token.
 class SessionClaims {
-  const SessionClaims({required this.subject, required this.isCarrier});
+  const SessionClaims({
+    required this.subject,
+    required this.isClient,
+    required this.isCarrier,
+  });
 
   final String subject;
+  final bool isClient;
   final bool isCarrier;
 
   static SessionClaims? fromAccessToken(String token) {
@@ -19,15 +24,23 @@ class SessionClaims {
       }
       final access = payload['realm_access'];
       final roles = access is Map<String, dynamic> ? access['roles'] : null;
-      final carrier =
-          roles is List &&
-          roles.whereType<String>().any(
-            (role) =>
-                role.toLowerCase() == 'carrier' ||
-                role.toLowerCase() == 'transporteur',
-          );
+      final normalizedRoles = roles is List
+          ? roles.whereType<String>().map((role) => role.toLowerCase()).toSet()
+          : <String>{};
+      final carrier = normalizedRoles.intersection(const {
+        'carrier',
+        'transporteur',
+        'driver',
+        'chauffeur',
+      }).isNotEmpty;
+      final client = normalizedRoles.intersection(const {
+        'client',
+        'expediteur',
+        'expéditeur',
+      }).isNotEmpty;
       return SessionClaims(
         subject: payload['sub'] as String,
+        isClient: client,
         isCarrier: carrier,
       );
     } on FormatException {

@@ -87,6 +87,7 @@ recommandé pour filtrer par type sans multiplier les queues de routing).
 ```
 
 ### 3.3 `ShipmentAssigned`
+- **Identité** : le transporteur de l'offre conduit son propre véhicule. `driverUserId` contient son sub Keycloak, identique au `carrierUserId` de `OfferAccepted`. Tracking et Notification utilisent ce même sujet.
 - **Quand** : l'expédition a une affectation (chauffeur + véhicule) **et** la réservation flotte est posée.
   C'est LE signal pour que Tracking démarre une mission.
 - **Corélation** : l'id de l'expédition.
@@ -98,7 +99,7 @@ recommandé pour filtrer par type sans multiplier les queues de routing).
   "shipmentId": "5c3b…",
   "shipmentRequestId": "2f0e…",
   "acceptedOfferId": "9a11…",
-  "driverUserId": "kc-driver-1",
+  "driverUserId": "kc-carrier-1",
   "vehiclePlate": "AA-456-ZZ",
   "status": "ASSIGNED",
   "reservationId": "7d0f…"
@@ -120,7 +121,8 @@ recommandé pour filtrer par type sans multiplier les queues de routing).
 {
   "shipmentId": "5c3b…",
   "startedAt": "2026-12-18T08:15:00Z",
-  "driverUserId": "kc-driver-1",
+  "driverUserId": "kc-carrier-1",
+  "clientUserId": "kc-client-1",
   "vehiclePlate": "AA-456-ZZ",
   "originGps": { "lat": 35.7595, "lon": -5.8340 }
 }
@@ -139,7 +141,7 @@ recommandé pour filtrer par type sans multiplier les queues de routing).
   "type": "BREAKDOWN",           // BREAKDOWN | DELAY | DAMAGED_GOODS | ACCIDENT | OTHER
   "description": "Panne moteur sur A3, dépanneuse en route",
   "reportedAt": "2026-12-18T10:30:00Z",
-  "reportedByDriverUserId": "kc-driver-1",
+  "reportedByDriverUserId": "kc-carrier-1",
   "gpsPosition": { "lat": 34.0209, "lon": -6.8416 },
   "severity": "HIGH"             // LOW | MEDIUM | HIGH | CRITICAL
 }
@@ -156,7 +158,7 @@ recommandé pour filtrer par type sans multiplier les queues de routing).
   "shipmentId": "5c3b…",
   "deliveryProofId": "d3f4…",
   "confirmedAt": "2026-12-18T14:45:00Z",
-  "confirmedByDriverUserId": "kc-driver-1"
+  "confirmedByDriverUserId": "kc-carrier-1"
 }
 ```
 
@@ -178,3 +180,17 @@ L'événement transmet seulement l'identifiant de la preuve conservée par Track
 4. **RabbitMQ réel** : la PFA doit-elle tourner avec RabbitMQ Docker, ou suffira-t-il de documenter le contrat
    et simuler l'émission pour la démo ?
 5. Les 3 événements **Tracking** d'Amine (à ajouter ici une fois convenus).
+
+## Parcours mobile � integration locale
+
+`OfferCreated` est publie dans la meme transaction que la proposition, via l'outbox Shipment.
+Payload : `requestId`, `offerId`, `clientUserId`, `carrierUserId` (identifiants UUID / sujets Keycloak).
+Les en-tetes event-id, event-type et schema-version suivent le format du poller Java existant.
+Notification avertit uniquement le proprietaire `clientUserId`.
+
+`ShipmentRequestCreated` confirme la publication a son proprietaire et alimente un fil
+commun de nouvelles demandes visible uniquement aux transporteurs authentifies.
+Le message du fil ne contient pas de donnees personnelles. La marque de lecture est propre
+a chaque compte. `ShipmentAssigned` avertit le transporteur et `TransportStarted` le client.
+La liste des missions est obtenue par `GET /api/shipments/missions`, independamment du fil.
+Les notifications restent en memoire dans cette demonstration, sans push systeme Android.

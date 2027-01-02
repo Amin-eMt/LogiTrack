@@ -9,7 +9,7 @@ export const appConfig: ApplicationConfig = {
     provideHttpClient(withInterceptorsFromDi()),
     importProvidersFrom(OAuthModule.forRoot({
       resourceServer: {
-        allowedUrls: ['/api/shipments', '/api/chauffeurs', '/api/vehicules', '/api/utilisateurs', '/api/transporteurs', '/api/tracking', '/api/notifications', '/auth/check']
+        allowedUrls: ['/api/shipments', '/api/chauffeurs', '/api/vehicules', '/api/utilisateurs', '/api/transporteurs', '/api/admin/carrier-registrations', '/api/tracking', '/api/notifications', '/auth/check']
           .map(path => apiBase + path),
         sendAccessToken: true,
       },
