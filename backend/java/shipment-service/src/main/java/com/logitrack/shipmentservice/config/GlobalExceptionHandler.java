@@ -1,7 +1,10 @@
 package com.logitrack.shipmentservice.config;
 
+import com.logitrack.shipmentservice.client.FleetReservationException;
 import com.logitrack.shipmentservice.exception.ResourceConflictException;
 import com.logitrack.shipmentservice.exception.ResourceNotFoundException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
@@ -19,6 +22,8 @@ import java.util.Map;
  */
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     @ExceptionHandler(ResourceNotFoundException.class)
     public ResponseEntity<Map<String, Object>> notFound(ResourceNotFoundException ex) {
@@ -51,8 +56,16 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.BAD_REQUEST, ex.getMessage());
     }
 
+    @ExceptionHandler(FleetReservationException.class)
+    public ResponseEntity<Map<String, Object>> fleetUnavailable(FleetReservationException ex) {
+        log.error("Shipment could not complete the Fleet reservation call", ex);
+        return build(HttpStatus.SERVICE_UNAVAILABLE,
+                "Le service Fleet ne peut pas confirmer la réservation. Réessayez dans un instant.");
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, Object>> internal(Exception ex) {
+        log.error("Unhandled Shipment API error", ex);
         return build(HttpStatus.INTERNAL_SERVER_ERROR, "Erreur interne inattendue");
     }
 

@@ -3,7 +3,7 @@
 # Keycloak et les secrets des clients de service avant Fleet et Shipment.
 #
 # Profils :
-#   - local (défaut) : H2 en mémoire, pas d'infra externe requise
+#   - local (défaut) : H2 persistant dans un volume Docker, pas de DB externe requise
 #   - supabase        : PostgreSQL + Keycloak + RabbitMQ réels
 #
 # Pour basculer : SPRING_PROFILES_ACTIVE=supabase + variables d'env (voir .env.example)
@@ -66,8 +66,10 @@ services:
     environment:
       # Profil : local (H2) ou supabase (PostgreSQL)
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-local}
-      # Datasource (H2 par défaut, PostgreSQL si supabase)
-      SPRING_DATASOURCE_URL: ${DATASOURCE_URL:-jdbc:h2:mem:logitrack;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE;INIT=CREATE SCHEMA IF NOT EXISTS identity_fleet}
+      # Datasource (H2 persistant par défaut, PostgreSQL si supabase)
+      # Le volume fleet-local-data est monté sur /app/data afin de conserver
+      # profils, transporteurs et véhicules après une reconstruction du conteneur.
+      SPRING_DATASOURCE_URL: ${DATASOURCE_URL:-jdbc:h2:file:/app/data/identity-fleet;MODE=PostgreSQL;DB_CLOSE_ON_EXIT=FALSE;DATABASE_TO_LOWER=TRUE;INIT=CREATE SCHEMA IF NOT EXISTS identity_fleet}
       SPRING_DATASOURCE_USERNAME: ${DATASOURCE_USERNAME:-sa}
       SPRING_DATASOURCE_PASSWORD: ${DATASOURCE_PASSWORD:-}
       SPRING_DATASOURCE_DRIVER_CLASS_NAME: ${DATASOURCE_DRIVER_CLASS_NAME:-org.h2.Driver}

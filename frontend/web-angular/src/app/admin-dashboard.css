@@ -11,7 +11,8 @@
 .admin-refresh span { margin-right: 5px; font-size: 18px; }
 .admin-refresh:disabled { opacity: .55; cursor: progress; }
 .admin-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
-.admin-kpi { min-height: 154px; padding: 19px; display: grid; align-content: start; gap: 7px; background: #fff; border: 1px solid #dce5e9; border-radius: 16px; box-shadow: 0 8px 24px #17394b08; }
+.admin-kpi, .admin-panel { background: #fff; border: 1px solid #dce5e9; border-radius: 16px; box-shadow: 0 8px 24px #17394b08; }
+.admin-kpi { min-height: 154px; padding: 19px; display: grid; align-content: start; gap: 7px; }
 .kpi-icon { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 10px; color: #087b71; background: #e1f5ef; font-size: 21px; font-weight: 800; }
 .client .kpi-icon { color: #b06a31; background: #fff0e1; }
 .carrier .kpi-icon { color: #376dad; background: #e8f0ff; }
@@ -20,7 +21,7 @@
 .admin-kpi strong { color: #102f42; font-size: 30px; line-height: 1; letter-spacing: -.04em; }
 .admin-kpi small { color: #79909a; font-size: 12px; }
 .admin-columns { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(260px, .8fr); gap: 16px; align-items: start; }
-.admin-panel { min-width: 0; padding: 21px; background: #fff; border: 1px solid #dce5e9; border-radius: 16px; box-shadow: 0 8px 24px #17394b08; }
+.admin-panel { min-width: 0; padding: 21px; }
 .panel-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 15px; }
 .panel-heading h2, .admin-actions h2 { margin: 0; color: #102f42; font-size: 20px; }
 .admin-link { padding: 9px 11px; font-size: 12px; }

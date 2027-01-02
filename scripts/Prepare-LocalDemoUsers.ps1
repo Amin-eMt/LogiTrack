@@ -1,3 +1,7 @@
+param(
+    [string]$FleetUrl = 'http://localhost:8081'
+)
+
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $keycloakUrl = 'http://localhost:8180'
@@ -76,7 +80,7 @@ $fleetToken = (Invoke-RestMethod -Method Post -Uri "$issuer/protocol/openid-conn
     client_secret = $javaClients.ShipmentServiceClientSecret
 }).access_token
 $fleetHeaders = @{ Authorization = "Bearer $fleetToken" }
-$fleetApi = 'http://localhost:8081/api'
+$fleetApi = "$($FleetUrl.TrimEnd('/'))/api"
 
 function Post-Fleet([string]$path, $body) {
     return Invoke-RestMethod -Method Post -Uri "$fleetApi/$path" -Headers $fleetHeaders `

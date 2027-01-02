@@ -177,4 +177,19 @@ if ($fleetApi.clientId -notin @($fleetClaims.aud)) { throw 'Fleet client token l
     IdentityFleetServiceClientId = $fleetClient.clientId
     IdentityFleetServiceClientSecret = $fleetSecret
 } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $PSScriptRoot 'java-services.local.json') -Encoding UTF8
+$demoEnvPath = Join-Path $PSScriptRoot '..\..\.env.demo'
+if (Test-Path -LiteralPath $demoEnvPath) {
+    $demoEnvLines = @(Get-Content -LiteralPath $demoEnvPath)
+    $shipmentSecretUpdated = $false
+    $demoEnvLines = @($demoEnvLines | ForEach-Object {
+        if ($_ -match '^DEMO_SHIPMENT_SECRET=') {
+            $shipmentSecretUpdated = $true
+            "DEMO_SHIPMENT_SECRET=$shipmentSecret"
+        } else {
+            $_
+        }
+    })
+    if (-not $shipmentSecretUpdated) { $demoEnvLines += "DEMO_SHIPMENT_SECRET=$shipmentSecret" }
+    Set-Content -LiteralPath $demoEnvPath -Value $demoEnvLines -Encoding UTF8
+}
 Write-Output 'Demo Keycloak clients ready. Tracking, Shipment and Fleet tokens verified; secrets saved only in ignored local files.'
